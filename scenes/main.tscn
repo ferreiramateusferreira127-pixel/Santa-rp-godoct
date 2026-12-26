@@ -1,4 +1,7 @@
-[gd_scene load_steps=1 format=3]
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/modelos/lanchonete_burgerpiz.glb" id="1_burger"]
+[ext_resource type="PackedScene" path="res://assets/modelos/fachada_comercial.glb" id="2_store"]
 
 [node name="SantaRP" type="Node3D"]
 
@@ -15,6 +18,12 @@
 [node name="Construcoes" type="Node3D" parent="Mapa"]
 
 [node name="Lojas" type="Node3D" parent="Mapa/Construcoes"]
+
+[node name="Lanchonete_BurgerPiz" parent="Mapa/Construcoes/Lojas" instance=ExtResource("1_burger")]
+position = Vector3(-14, 0, -12)
+
+[node name="Fachada_Comercial" parent="Mapa/Construcoes/Lojas" instance=ExtResource("2_store")]
+position = Vector3(14, 0, -12)
 
 [node name="Casas" type="Node3D" parent="Mapa/Construcoes"]
 
