@@ -1,0 +1,33 @@
+[gd_scene load_steps=1 format=3]
+
+[node name="SantaRP" type="Node3D"]
+
+[node name="Mapa" type="Node3D" parent="."]
+
+[node name="Terreno" type="Node3D" parent="Mapa"]
+
+[node name="Ruas" type="Node3D" parent="Mapa"]
+
+[node name="Calcadas" type="Node3D" parent="Mapa"]
+
+[node name="PracaPrincipal" type="Node3D" parent="Mapa"]
+
+[node name="Construcoes" type="Node3D" parent="Mapa"]
+
+[node name="Lojas" type="Node3D" parent="Mapa/Construcoes"]
+
+[node name="Casas" type="Node3D" parent="Mapa/Construcoes"]
+
+[node name="Predios" type="Node3D" parent="Mapa/Construcoes"]
+
+[node name="Vegetacao" type="Node3D" parent="Mapa"]
+
+[node name="PostesEIluminacao" type="Node3D" parent="Mapa"]
+
+[node name="MobiliarioUrbano" type="Node3D" parent="Mapa"]
+
+[node name="PontosDeSpawn" type="Node3D" parent="Mapa"]
+
+[node name="Jogador" type="Node3D" parent="."]
+
+[node name="Sistemas" type="Node" parent="."]
