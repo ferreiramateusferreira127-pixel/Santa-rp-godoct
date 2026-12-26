@@ -1,42 +1,36 @@
-# Santa RP — planejamento do lobby
+# Santa RP — organização dos modelos do lobby
 
-Este documento registra a primeira distribuição espacial dos elementos do lobby. **Não é uma cena final nem significa que os modelos GLB já foram importados.**
+## Estado confirmado no repositório
+
+Os dois modelos GLB abaixo foram enviados para `assets/modelos/` e já estão referenciados na cena principal `scenes/main.tscn`:
+
+| Arquivo | Uso inicial na cena | Posição atual |
+|---|---|---|
+| `lanchonete_burgerpiz.glb` | Lanchonete BurgerPiz | X = -14, Z = -12 |
+| `fachada_comercial.glb` | Fachada de comércio | X = 14, Z = -12 |
+
+Os dois arquivos são grandes (aproximadamente 11,4 MiB e 15,4 MiB). O desempenho no Android e a qualidade visual ainda precisam ser testados no Godot.
 
 ## Regras de montagem
+
 - Lobby aberto, com praça e rua; não é terminal de ônibus.
-- Cada construção ocupa seu próprio lote.
-- Não colocar um modelo dentro de outro, nem deixar fachadas, árvores, bancos ou postes atravessarem construções.
-- Manter calçadas livres para circulação.
-- Conferir as dimensões reais de cada GLB no Godot antes de finalizar escala e colisões.
-- Preferir versões leves para o Android.
+- Cada construção deve ocupar seu próprio lote.
+- Não colocar um modelo dentro de outro nem deixar fachadas, árvores, bancos ou postes atravessarem construções.
+- Manter rua e calçadas livres para circulação.
+- Conferir dimensões reais, escala, orientação e origem dos modelos no Godot antes de aprovar as posições.
+- Não declarar o lobby concluído antes de testar a cena no Godot.
 
-## Modelos gratuitos pré-selecionados
-Todos os links abaixo indicam modelos GLB com licença CC0 informada nas respectivas páginas. A importação dos arquivos ainda precisa ser concluída.
+## O que ainda falta no lobby
 
-| Uso planejado | Modelo | Fonte |
-|---|---|---|
-| Lanchonete / padaria | Brick Bakery Shop | https://mint.gg/free-3d-models/brick-bakery-shop |
-| Loja de roupas | Tailor Shop Storefront | https://mint.gg/free-3d-models/tailor-shop-storefront |
-| Comércio decorativo | Small Retail Shop Building | https://mint.gg/free-3d-models/small-retail-shop-building |
-| Banco da praça | Park Bench | https://mint.gg/free-3d-models/park-bench |
-| Rua / base viária | Asphalt Road Segment | https://mint.gg/free-3d-models/asphalt-road-segment |
+- Um modelo separado para a loja de roupas.
+- Um modelo separado para o comércio decorativo.
+- Rua, calçadas, praça, iluminação, vegetação e mobiliário urbano.
+- Revisão de colisões e desempenho mobile.
 
-## Distribuição inicial (coordenadas de referência)
-As posições abaixo são centros de lotes separados, não posições finais dos meshes. A escala e a orientação serão conferidas após importar cada GLB.
+## Organização dos arquivos
 
-- Lanchonete: X = -24, Z = -12
-- Loja de roupas: X = 0, Z = -12
-- Loja decorativa: X = 24, Z = -12
-- Eixo da rua: Z = 0
-- Praça aberta: X = 0, Z = 22
-- Banco da praça: X = 0, Z = 18
+Os modelos devem permanecer em `assets/modelos/`. Cópias duplicadas que estavam na raiz do repositório foram removidas; a cena usa os arquivos da pasta correta.
 
-## Verificação antes de aprovar
-1. Importar o GLB e conferir a caixa delimitadora.
-2. Ajustar escala uniformemente, sem deformar o modelo.
-3. Reservar espaço entre as caixas delimitadoras dos prédios.
-4. Conferir se nenhum objeto invade a rua, a calçada ou outro lote.
-5. Testar no renderer mobile do Godot e reduzir detalhes se necessário.
+## Próxima verificação
 
-## Estado atual
-A estrutura inicial do projeto e a cena principal estão no repositório. Os modelos desta lista foram pesquisados e selecionados, mas os arquivos binários ainda não foram adicionados ao projeto. Não marcar o lobby como concluído até que os GLBs sejam importados e testados.
+Abrir `scenes/main.tscn` no Godot 4, confirmar que os dois GLBs importam sem erro, conferir as caixas delimitadoras e só então ajustar escala e posições finais. As posições atuais são provisórias e não comprovam, por si só, que os modelos não se sobrepõem.
