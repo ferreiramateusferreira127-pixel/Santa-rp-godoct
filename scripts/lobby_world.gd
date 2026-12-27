@@ -4,8 +4,11 @@ const PLAYER_SCRIPT: Script = preload("res://scripts/lobby_player.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_joystick.gd")
 const SWAY_SCRIPT: Script = preload("res://scripts/tree_sway.gd")
 const FOLIAGE_SHADER: Shader = preload("res://assets/shaders/foliage_cutout.gdshader")
+const FOUNTAIN_WATER_SHADER: Shader = preload("res://assets/shaders/fountain_water.gdshader")
 
 const RESTAURANT_SCENE: PackedScene = preload("res://assets/modelos/lanchonete_burgerpiz.glb")
+const STREET_LAMP_SCENE: PackedScene = preload("res://assets/modelos/polyhaven/street_lamp_01/street_lamp_01_1k.gltf")
+const TRASH_CAN_SCENE: PackedScene = preload("res://assets/modelos/polyhaven/metal_trash_can/metal_trash_can_1k.gltf")
 const RUN_ICON: Texture2D = preload("res://assets/ui/run.svg")
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
@@ -15,8 +18,18 @@ const BARK_DIFF: Texture2D = preload("res://assets/texturas/jacaranda_tree_trunk
 const BARK_NORMAL: Texture2D = preload("res://assets/texturas/jacaranda_tree_trunk_nor_gl_1k.jpg")
 const FOLIAGE_DIFF: Texture2D = preload("res://assets/texturas/jacaranda_tree_leaves_diff_1k.jpg")
 const FOLIAGE_ALPHA: Texture2D = preload("res://assets/texturas/jacaranda_tree_leaves_alpha_1k.jpg")
+const PAINTED_PLASTER_DIFF: Texture2D = preload("res://assets/texturas/painted_plaster_wall_diff_1k.jpg")
+const PAINTED_PLASTER_NORMAL: Texture2D = preload("res://assets/texturas/painted_plaster_wall_nor_gl_1k.jpg")
+const PAINTED_PLASTER_ROUGH: Texture2D = preload("res://assets/texturas/painted_plaster_wall_rough_1k.jpg")
+const BRICK_WALL_DIFF: Texture2D = preload("res://assets/texturas/brick_wall_07_diff_1k.jpg")
+const BRICK_WALL_NORMAL: Texture2D = preload("res://assets/texturas/brick_wall_07_nor_gl_1k.jpg")
+const BRICK_WALL_ROUGH: Texture2D = preload("res://assets/texturas/brick_wall_07_rough_1k.jpg")
+const CONCRETE_TILES_DIFF: Texture2D = preload("res://assets/texturas/concrete_tiles_diff_1k.jpg")
+const CONCRETE_TILES_NORMAL: Texture2D = preload("res://assets/texturas/concrete_tiles_nor_gl_1k.jpg")
+const CONCRETE_TILES_ROUGH: Texture2D = preload("res://assets/texturas/concrete_tiles_rough_1k.jpg")
+const WORLD_WIDTH := 180.0
+const WORLD_DEPTH := 120.0
 
-const WORLD_SIZE := 120.0
 const STREET_CENTER_Z := -5.0
 const STREET_WIDTH := 9.0
 const NORTH_SIDEWALK_Z := -11.0
@@ -29,10 +42,10 @@ const STORE_WORLD_BOUNDS := AABB(Vector3(9.0, -1.0, -29.0), Vector3(24.0, 18.0, 
 const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -17.5), Vector3(6.4, 20.0, 13.0))
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
 const EXTRA_STOREFRONT_CLEARANCES: Array[AABB] = [
-	AABB(Vector3(-56.0, -2.0, -46.0), Vector3(18.0, 22.0, 19.0)),
-	AABB(Vector3(36.0, -2.0, -46.0), Vector3(20.0, 22.0, 19.0)),
-	AABB(Vector3(-56.0, -2.0, 2.0), Vector3(18.0, 22.0, 20.0)),
-	AABB(Vector3(36.0, -2.0, 2.0), Vector3(20.0, 22.0, 20.0)),
+	AABB(Vector3(-57.0, -2.0, -25.0), Vector3(18.0, 22.0, 15.0)),
+	AABB(Vector3(35.0, -2.0, -25.0), Vector3(19.0, 22.0, 15.0)),
+	AABB(Vector3(-57.0, -2.0, 4.0), Vector3(18.0, 22.0, 16.0)),
+	AABB(Vector3(35.0, -2.0, 4.0), Vector3(19.0, 22.0, 16.0)),
 ]
 
 var _asphalt_material: StandardMaterial3D
@@ -46,6 +59,18 @@ var _metal_material: StandardMaterial3D
 var _lamp_material: StandardMaterial3D
 var _bark_material: StandardMaterial3D
 var _player: CharacterBody3D
+var _swing_door_pivots: Array[Node3D] = []
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_player):
+		return
+	for pivot in _swing_door_pivots:
+		if not is_instance_valid(pivot):
+			continue
+		var open_angle: float = float(pivot.get_meta("open_angle", 0.0))
+		var is_near := _player.global_position.distance_to(pivot.global_position) < 4.2
+		var target := open_angle if is_near else 0.0
+		pivot.rotation.y = lerp_angle(pivot.rotation.y, target, clampf(delta * 3.2, 0.0, 1.0))
 
 func _ready() -> void:
 	_build_materials()
@@ -124,27 +149,27 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_ground_and_street() -> void:
-	_add_box("GroundCollision", Vector3(0.0, -0.27, 0.0), Vector3(WORLD_SIZE, 0.54, WORLD_SIZE), null, true, true)
-	_add_plane("CityGround", Vector3(0.0, -0.015, 0.0), Vector2(WORLD_SIZE, WORLD_SIZE), _concrete_material)
+	_add_box("GroundCollision", Vector3(0.0, -0.27, 0.0), Vector3(WORLD_WIDTH, 0.54, WORLD_DEPTH), null, true, true)
+	_add_plane("CityGround", Vector3(0.0, -0.015, 0.0), Vector2(WORLD_WIDTH, WORLD_DEPTH), _concrete_material)
 
-	_add_plane("AsphaltRoad", Vector3(0.0, 0.012, STREET_CENTER_Z), Vector2(WORLD_SIZE, STREET_WIDTH), _asphalt_material)
-	_add_plane("NorthSidewalk", Vector3(0.0, 0.025, NORTH_SIDEWALK_Z), Vector2(WORLD_SIZE, NORTH_SIDEWALK_DEPTH), _concrete_material)
-	_add_plane("SouthSidewalk", Vector3(0.0, 0.025, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 1.5), Vector2(WORLD_SIZE, 2.5), _concrete_material)
+	_add_plane("AsphaltRoad", Vector3(0.0, 0.012, STREET_CENTER_Z), Vector2(WORLD_WIDTH, STREET_WIDTH), _asphalt_material)
+	_add_plane("NorthSidewalk", Vector3(0.0, 0.025, NORTH_SIDEWALK_Z), Vector2(WORLD_WIDTH, NORTH_SIDEWALK_DEPTH), _concrete_material)
+	_add_plane("SouthSidewalk", Vector3(0.0, 0.025, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 1.5), Vector2(WORLD_WIDTH, 2.5), _concrete_material)
 	_add_plane("RestaurantParking", Vector3(-18.0, 0.012, -49.0), Vector2(26.0, 11.0), _asphalt_material)
 	for index in range(0, 7):
 		_add_box("ParkingStripe_%02d" % index, Vector3(-29.0 + float(index) * 3.2, 0.03, -46.5), Vector3(0.1, 0.02, 4.6), _white_marking_material, false)
-	for x in [-58.5, 58.5]:
-		_add_box("WorldBoundary_%d" % int(x), Vector3(x, 2.0, 0.0), Vector3(0.5, 4.0, WORLD_SIZE), null, true, false)
-	for z in [-58.5, 58.5]:
-		_add_box("WorldBoundaryZ_%d" % int(z), Vector3(0.0, 2.0, z), Vector3(WORLD_SIZE, 4.0, 0.5), null, true, false)
-	_add_box("NorthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z - STREET_WIDTH * 0.5 - 2.75), Vector3(WORLD_SIZE, 0.24, 0.28), _curb_material, false)
-	_add_box("SouthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 2.75), Vector3(WORLD_SIZE, 0.24, 0.28), _curb_material, false)
+	for x in [-WORLD_WIDTH * 0.5 + 1.5, WORLD_WIDTH * 0.5 - 1.5]:
+		_add_box("WorldBoundary_%d" % int(x), Vector3(x, 2.0, 0.0), Vector3(0.5, 4.0, WORLD_DEPTH), null, true, false)
+	for z in [-WORLD_DEPTH * 0.5 + 1.5, WORLD_DEPTH * 0.5 - 1.5]:
+		_add_box("WorldBoundaryZ_%d" % int(z), Vector3(0.0, 2.0, z), Vector3(WORLD_WIDTH, 4.0, 0.5), null, true, false)
+	_add_box("NorthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z - STREET_WIDTH * 0.5 - 2.75), Vector3(WORLD_WIDTH, 0.24, 0.28), _curb_material, false)
+	_add_box("SouthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 2.75), Vector3(WORLD_WIDTH, 0.24, 0.28), _curb_material, false)
 
 	for index in range(-5, 6):
 		_add_box("CrosswalkStripe_%02d" % index, Vector3(float(index) * 0.69, 0.035, STREET_CENTER_Z), Vector3(0.36, 0.025, STREET_WIDTH - 0.7), _white_marking_material, false)
 	for side in [-1.0, 1.0]:
-		for index in range(0, 9):
-			var segment_x := -WORLD_SIZE * 0.5 + 6.0 + float(index) * 12.0
+		for index in range(0, 15):
+			var segment_x := -WORLD_WIDTH * 0.5 + 6.0 + float(index) * 12.0
 			if absf(segment_x) < 5.0:
 				continue
 			_add_box("CenterLine_%d_%02d" % [int(side), index], Vector3(segment_x, 0.033, STREET_CENTER_Z + side * 0.16), Vector3(6.0, 0.02, 0.09), _yellow_marking_material, false)
@@ -153,6 +178,11 @@ func _build_ground_and_street() -> void:
 		_add_box("DrainGrate_%d" % int(offset), Vector3(9.0, 0.032, STREET_CENTER_Z + offset), Vector3(1.0, 0.018, 0.4), _metal_material, false)
 
 func _build_plaza_details() -> void:
+	var plaza_tiles := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 3.5, 0.92)
+	plaza_tiles.roughness_texture = CONCRETE_TILES_ROUGH
+	plaza_tiles.albedo_color = Color(0.82, 0.84, 0.81)
+	_add_plane("ExpandedPlazaPaving", Vector3(0.0, 0.006, 19.5), Vector2(54.0, 37.0), plaza_tiles)
+	_build_fountain(Vector3(0.0, 0.0, 24.0))
 	# A tactile strip guides pedestrians from the plaza toward the crossing.
 	var tactile_material := _solid_material(Color(0.67, 0.49, 0.25), 0.92)
 	for index in range(0, 6):
@@ -171,6 +201,68 @@ func _build_plaza_details() -> void:
 		_add_box("CrosswalkBollard_%d" % int(x), Vector3(x, 0.52, 1.6), Vector3(0.22, 1.04, 0.22), _metal_material, true, true)
 		_add_box("BollardReflector_%d" % int(x), Vector3(x, 0.75, 1.6), Vector3(0.225, 0.16, 0.225), _yellow_marking_material, false)
 
+func _build_fountain(at: Vector3) -> void:
+	var fountain := Node3D.new()
+	fountain.name = "PracaCentralFountain"
+	fountain.position = at
+	add_child(fountain)
+	var stone := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 2.2, 0.78)
+	stone.roughness_texture = CONCRETE_TILES_ROUGH
+	stone.albedo_color = Color(0.79, 0.80, 0.76)
+	var dark_stone := _solid_material(Color(0.24, 0.29, 0.29), 0.34)
+	var brass := _solid_material(Color(0.57, 0.39, 0.16), 0.32)
+	var water := ShaderMaterial.new()
+	water.shader = FOUNTAIN_WATER_SHADER
+	var water_glint := StandardMaterial3D.new()
+	water_glint.albedo_color = Color(0.36, 0.76, 0.79, 0.72)
+	water_glint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water_glint.roughness = 0.12
+	water_glint.metallic = 0.16
+
+	# Bacia ampla de pedra polida, com geometria circular de alta resolução.
+	_add_cylinder(fountain, "FountainApron", Vector3(0.0, 0.12, 0.0), 4.75, 4.75, 0.24, 72, stone)
+	_add_cylinder(fountain, "LowerPlinth", Vector3(0.0, 0.34, 0.0), 4.48, 4.48, 0.20, 72, dark_stone)
+	_add_torus(fountain, "ApronBrassInlay", Vector3(0.0, 0.255, 0.0), 4.58, 0.035, brass)
+	_add_cylinder(fountain, "BasinWall", Vector3(0.0, 0.79, 0.0), 4.38, 4.58, 0.80, 72, stone)
+	_add_torus(fountain, "BasinRim", Vector3(0.0, 1.20, 0.0), 4.36, 0.16, stone)
+	_add_torus(fountain, "BasinTrim", Vector3(0.0, 1.08, 0.0), 4.29, 0.045, brass)
+	_add_cylinder(fountain, "BasinWater", Vector3(0.0, 1.12, 0.0), 4.12, 4.12, 0.025, 72, water)
+	var basin_body := StaticBody3D.new()
+	basin_body.name = "FountainBasinCollision"
+	var basin_shape_node := CollisionShape3D.new()
+	var basin_shape := CylinderShape3D.new()
+	basin_shape.radius = 4.47
+	basin_shape.height = 1.48
+	basin_shape_node.shape = basin_shape
+	basin_shape_node.position.y = 0.74
+	basin_body.add_child(basin_shape_node)
+	fountain.add_child(basin_body)
+
+	# Base moldurada e coluna central de três níveis; raios altos evitam silhueta facetada.
+	_add_cylinder(fountain, "InnerStep", Vector3(0.0, 1.38, 0.0), 1.92, 2.08, 0.42, 64, dark_stone)
+	_add_torus(fountain, "InnerStepTrim", Vector3(0.0, 1.59, 0.0), 1.88, 0.095, brass)
+	_add_cylinder(fountain, "LowerColumnBase", Vector3(0.0, 1.88, 0.0), 1.38, 1.55, 0.52, 64, stone)
+	_add_torus(fountain, "LowerColumnRing", Vector3(0.0, 2.14, 0.0), 1.37, 0.085, brass)
+	_add_cylinder(fountain, "ColumnShaft", Vector3(0.0, 2.74, 0.0), 0.56, 0.82, 0.90, 56, stone)
+	_add_cylinder(fountain, "UpperBowlUnderside", Vector3(0.0, 3.30, 0.0), 1.30, 0.53, 0.38, 64, stone)
+	_add_torus(fountain, "UpperBowlRim", Vector3(0.0, 3.50, 0.0), 1.28, 0.11, brass)
+	_add_cylinder(fountain, "UpperBowlWater", Vector3(0.0, 3.47, 0.0), 1.13, 1.13, 0.018, 56, water)
+	_add_cylinder(fountain, "CrownPedestal", Vector3(0.0, 3.82, 0.0), 0.43, 0.60, 0.48, 48, stone)
+	_add_torus(fountain, "CrownCollar", Vector3(0.0, 4.02, 0.0), 0.47, 0.065, brass)
+	_add_sphere(fountain, "Finial", Vector3(0.0, 4.24, 0.0), 0.23, brass)
+	for angle_index in range(8):
+		var angle := TAU * float(angle_index) / 8.0
+		var jet_at := Vector3(cos(angle) * 1.22, 3.62, sin(angle) * 1.22)
+		_add_cylinder(fountain, "OuterJet_%02d" % angle_index, jet_at + Vector3(0.0, 0.31, 0.0), 0.035, 0.055, 0.62, 16, water_glint)
+		_add_sphere(fountain, "JetCap_%02d" % angle_index, jet_at + Vector3(0.0, 0.63, 0.0), 0.085, water_glint)
+	_add_cylinder(fountain, "CrownJet", Vector3(0.0, 4.35, 0.0), 0.045, 0.07, 0.62, 20, water_glint)
+	for lamp_index in range(4):
+		var angle := TAU * float(lamp_index) / 4.0 + PI * 0.25
+		var lamp_at := Vector3(cos(angle) * 4.75, 0.25, sin(angle) * 4.75)
+		_add_cylinder(fountain, "ApronBollard_%d" % lamp_index, lamp_at + Vector3(0.0, 0.18, 0.0), 0.085, 0.11, 0.36, 24, dark_stone)
+		_add_sphere(fountain, "ApronLantern_%d" % lamp_index, lamp_at + Vector3(0.0, 0.43, 0.0), 0.11, brass)
+	print("Fountain built: 72-segment basin, animated PBR water and eight jets")
+
 func _place_shops() -> void:
 	var restaurant := RESTAURANT_SCENE.instantiate() as Node3D
 	restaurant.name = "BurgerPizRestaurant"
@@ -182,67 +274,154 @@ func _place_shops() -> void:
 	var store_parts := _build_boutique()
 	_add_interior_light("RestaurantInteriorLight", Vector3(-18.0, 3.4, -27.0), 24.0)
 	_add_interior_light("StoreInteriorLight", Vector3(21.0, 4.2, -20.5), 19.0)
-	_build_unused_storefront("ArmariaSantaAurora", "LOJA DE ARMAS", "SANTA AURORA", Vector3(-47.0, 0.0, -37.0), Color(0.53, 0.43, 0.31), Color(0.21, 0.32, 0.31), false)
-	_build_unused_storefront("MercadoSantaAurora", "MERCADO", "BOM PREÇO", Vector3(37.0, 0.0, -36.0), Color(0.76, 0.69, 0.53), Color(0.19, 0.40, 0.30), false)
-	_build_unused_storefront("FarmaciaSantaAurora", "FARMÁCIA", "SANTA AURORA", Vector3(-47.0, 0.0, 12.0), Color(0.77, 0.77, 0.68), Color(0.20, 0.43, 0.36), true)
-	_build_unused_storefront("OficinaSantaAurora", "OFICINA", "AUTO CENTER", Vector3(45.0, 0.0, 12.0), Color(0.53, 0.57, 0.55), Color(0.27, 0.34, 0.39), true)
-	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d; 4 decorative storefronts" % [visible_meshes, restaurant_tris, store_parts])
+	_build_storefront("ArmariaSantaAurora", "ARMARIA", "SANTA AURORA", Vector3(-65.0, 0.0, -18.1), Color(0.48, 0.40, 0.31), Color(0.21, 0.32, 0.31), "armaria")
+	_build_storefront("MercadoSantaAurora", "MERCADO", "BOM PREÇO", Vector3(-43.0, 0.0, -18.1), Color(0.73, 0.67, 0.53), Color(0.18, 0.39, 0.29), "mercado")
+	_build_storefront("FarmaciaSantaAurora", "FARMÁCIA", "SANTA AURORA", Vector3(43.0, 0.0, -18.1), Color(0.79, 0.78, 0.68), Color(0.18, 0.43, 0.39), "farmacia")
+	_build_storefront("OficinaSantaAurora", "OFICINA", "AUTO CENTER", Vector3(65.0, 0.0, -18.1), Color(0.51, 0.56, 0.55), Color(0.24, 0.34, 0.40), "oficina")
+	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d; four accessible furnished shops" % [visible_meshes, restaurant_tris, store_parts])
 
-func _build_unused_storefront(node_name: String, main_sign: String, sub_sign: String, at: Vector3, wall_color: Color, accent_color: Color, faces_south: bool) -> void:
+func _build_storefront(node_name: String, main_sign: String, sub_sign: String, at: Vector3, wall_color: Color, accent_color: Color, kind: String) -> void:
 	var building := Node3D.new()
 	building.name = node_name
 	building.position = at
-	if faces_south:
-		building.rotation.y = PI
 	add_child(building)
-	var wall := _solid_material(wall_color, 0.9)
-	var accent := _solid_material(accent_color, 0.68)
-	var trim := _solid_material(Color(0.82, 0.70, 0.48), 0.65)
-	var roof := _solid_material(Color(0.22, 0.27, 0.26), 0.92)
+	var wall := _textured_material(PAINTED_PLASTER_DIFF, PAINTED_PLASTER_NORMAL, 1.2, 0.9)
+	wall.roughness_texture = PAINTED_PLASTER_ROUGH
+	wall.albedo_color = wall_color
+	var accent := _solid_material(accent_color, 0.62)
+	var trim := _solid_material(Color(0.77, 0.68, 0.51), 0.62)
+	var roof := _textured_material(BRICK_WALL_DIFF, BRICK_WALL_NORMAL, 1.6, 0.95)
+	roof.roughness_texture = BRICK_WALL_ROUGH
+	roof.albedo_color = Color(0.34, 0.37, 0.36)
+	var floor_mat := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 3.0, 0.88)
+	floor_mat.roughness_texture = CONCRETE_TILES_ROUGH
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.26, 0.47, 0.52, 0.72)
+	glass.albedo_color = Color(0.35, 0.60, 0.62, 0.34)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.25
+	glass.roughness = 0.18
+	glass.metallic = 0.08
+	var body := StaticBody3D.new()
+	body.name = "AccessibleShopWallCollision"
+	building.add_child(body)
 
-	# Fachadas fechadas: são cenário estático, não têm acesso, interior ou interação.
-	_add_box_to(building, "Foundation", Vector3(0.0, 0.10, 0.0), Vector3(12.4, 0.2, 9.2), trim, false)
-	_add_box_to(building, "RearWall", Vector3(0.0, 2.75, -4.3), Vector3(12.0, 5.3, 0.4), wall, true)
-	_add_box_to(building, "LeftWall", Vector3(-5.8, 2.75, 0.0), Vector3(0.4, 5.3, 8.6), wall, true)
-	_add_box_to(building, "RightWall", Vector3(5.8, 2.75, 0.0), Vector3(0.4, 5.3, 8.6), wall, true)
-	_add_box_to(building, "Facade", Vector3(0.0, 2.75, 4.3), Vector3(12.0, 5.3, 0.4), wall, true)
-	_add_box_to(building, "Roof", Vector3(0.0, 5.45, 0.0), Vector3(12.5, 0.3, 9.4), roof, true)
+	# Casca estrutural com uma entrada central larga e livre, voltada para a calçada.
+	_add_box_to(building, "Foundation", Vector3(0.0, 0.02, 0.0), Vector3(12.4, 0.04, 9.3), trim, false)
+	_add_box_to(building, "InteriorFloor", Vector3(0.0, 0.03, 0.0), Vector3(11.6, 0.06, 8.5), floor_mat, false)
+	_add_box_to(building, "RearWall", Vector3(0.0, 2.68, -4.3), Vector3(12.0, 5.2, 0.4), wall, true)
+	_add_box_to(building, "LeftWall", Vector3(-5.8, 2.68, 0.0), Vector3(0.4, 5.2, 8.6), wall, true)
+	_add_box_to(building, "RightWall", Vector3(5.8, 2.68, 0.0), Vector3(0.4, 5.2, 8.6), wall, true)
+	_store_collision_box(body, "RearWallCollider", Vector3(0.0, 2.68, -4.3), Vector3(12.0, 5.2, 0.4))
+	_store_collision_box(body, "LeftWallCollider", Vector3(-5.8, 2.68, 0.0), Vector3(0.4, 5.2, 8.6))
+	_store_collision_box(body, "RightWallCollider", Vector3(5.8, 2.68, 0.0), Vector3(0.4, 5.2, 8.6))
+	_add_box_to(building, "Ceiling", Vector3(0.0, 5.48, 0.0), Vector3(12.5, 0.3, 9.4), roof, true)
+
 	for side in [-1.0, 1.0]:
-		var window_x: float = float(side) * 3.45
-		_add_box_to(building, "DisplayWindow_%d" % int(side), Vector3(window_x, 2.82, 4.52), Vector3(2.75, 1.85, 0.055), glass, false)
-		_add_box_to(building, "WindowSill_%d" % int(side), Vector3(window_x, 1.85, 4.55), Vector3(3.0, 0.10, 0.14), trim, false)
-		_add_box_to(building, "WindowHeader_%d" % int(side), Vector3(window_x, 3.79, 4.55), Vector3(3.0, 0.10, 0.14), trim, false)
-		_add_box_to(building, "WindowJamb_%d" % int(side), Vector3(window_x - 1.45, 2.82, 4.55), Vector3(0.10, 2.0, 0.14), trim, false)
-		_add_box_to(building, "WindowJamb_%d" % int(-side), Vector3(window_x + 1.45, 2.82, 4.55), Vector3(0.10, 2.0, 0.14), trim, false)
-	_add_box_to(building, "ClosedDoorProp", Vector3(0.0, 1.28, 4.54), Vector3(1.72, 2.56, 0.12), accent, false)
-	_add_box_to(building, "SignBand", Vector3(0.0, 4.76, 4.57), Vector3(10.6, 1.1, 0.32), accent, true)
-	_add_box_to(building, "Awning", Vector3(0.0, 4.05, 4.72), Vector3(11.2, 0.18, 0.82), trim, false)
-	var sign := Label3D.new()
-	sign.name = "StoreName"
-	sign.text = main_sign + "\n" + sub_sign
-	sign.font_size = 28
-	sign.pixel_size = 0.012
-	sign.position = Vector3(0.0, 4.76, 4.76)
-	sign.rotation.y = PI if faces_south else 0.0
-	sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sign.modulate = Color(1.0, 0.91, 0.72)
-	sign.outline_size = 4
-	sign.outline_modulate = Color(0.04, 0.09, 0.09)
-	building.add_child(sign)
-	var blocker := StaticBody3D.new()
-	blocker.name = "DecorativeBuildingCollision"
-	var shape_node := CollisionShape3D.new()
+		var window_x: float = side * 4.0
+		_add_box_to(building, "DisplayGlass_%d" % int(side), Vector3(window_x, 2.78, 4.52), Vector3(2.45, 2.25, 0.05), glass, false)
+		_add_box_to(building, "DisplayWallSill_%d" % int(side), Vector3(window_x, 0.84, 4.3), Vector3(2.45, 1.68, 0.4), wall, true)
+		_store_collision_box(body, "DisplayWallSillCollider_%d" % int(side), Vector3(window_x, 0.84, 4.3), Vector3(2.45, 1.68, 0.4))
+		_add_box_to(building, "DisplayWallHeader_%d" % int(side), Vector3(window_x, 4.59, 4.3), Vector3(2.45, 1.38, 0.4), wall, true)
+		_store_collision_box(body, "DisplayWallHeaderCollider_%d" % int(side), Vector3(window_x, 4.59, 4.3), Vector3(2.45, 1.38, 0.4))
+		for flank in [-1.0, 1.0]:
+			var flank_width: float = 0.98 if flank < 0.0 else 0.78
+			var flank_x: float = window_x + flank * (1.225 + flank_width * 0.5)
+			_add_box_to(building, "WindowFlank_%d_%d" % [int(side), int(flank)], Vector3(flank_x, 2.68, 4.3), Vector3(flank_width, 5.2, 0.4), wall, true)
+			_store_collision_box(body, "WindowFlankCollider_%d_%d" % [int(side), int(flank)], Vector3(flank_x, 2.68, 4.3), Vector3(flank_width, 5.2, 0.4))
+		_add_box_to(building, "DisplaySill_%d" % int(side), Vector3(window_x, 1.58, 4.56), Vector3(2.7, 0.12, 0.14), trim, false)
+		_add_box_to(building, "DisplayHeader_%d" % int(side), Vector3(window_x, 3.97, 4.56), Vector3(2.7, 0.12, 0.14), trim, false)
+		_add_box_to(building, "DoorJamb_%d" % int(side), Vector3(side * 1.72, 1.55, 4.4), Vector3(0.2, 3.1, 0.45), accent, true)
+		_store_collision_box(body, "DoorJambCollider_%d" % int(side), Vector3(side * 1.72, 1.55, 4.4), Vector3(0.2, 3.1, 0.45))
+		var hinge := AnimatableBody3D.new()
+		hinge.name = "AutomaticDoor_%d" % int(side)
+		hinge.sync_to_physics = true
+		hinge.position = Vector3(side * 1.58, 0.0, 4.35)
+		hinge.set_meta("open_angle", PI * 0.5 * -side)
+		var leaf_center := Vector3(-side * 0.78, 1.36, 0.0)
+		_add_box_to(hinge, "TemperedGlassLeaf", leaf_center, Vector3(1.54, 2.65, 0.11), glass, false)
+		_add_box_to(hinge, "DoorStile", leaf_center + Vector3(0.0, 0.0, 0.065), Vector3(1.54, 0.06, 0.04), _metal_material, false)
+		_add_box_to(hinge, "DoorHandle", leaf_center + Vector3(-side * 0.63, 0.0, 0.105), Vector3(0.06, 0.24, 0.07), trim, false)
+		var door_collider := CollisionShape3D.new()
+		var door_shape := BoxShape3D.new()
+		door_shape.size = Vector3(1.54, 2.65, 0.11)
+		door_collider.shape = door_shape
+		door_collider.position = leaf_center
+		hinge.add_child(door_collider)
+		building.add_child(hinge)
+		_swing_door_pivots.append(hinge)
+
+	_add_box_to(building, "SignBand", Vector3(0.0, 4.78, 4.57), Vector3(10.6, 1.05, 0.34), accent, false)
+	_add_box_to(building, "RainCanopy", Vector3(0.0, 4.08, 4.91), Vector3(11.8, 0.16, 0.95), trim, false)
+	_add_boutique_label(building, "StoreName", main_sign + "\n" + sub_sign, Vector3(0.0, 4.78, 4.79), 30, Color(1.0, 0.91, 0.72))
+	_add_boutique_label(building, "EntryHint", "PUXE PARA ENTRAR", Vector3(0.0, 2.8, 4.68), 14, Color(0.82, 0.96, 0.84))
+	_populate_store_interior(building, kind)
+	var light := OmniLight3D.new()
+	light.name = "WarmInteriorLighting"
+	light.position = Vector3(0.0, 4.45, -0.2)
+	light.light_color = Color(1.0, 0.86, 0.69)
+	light.light_energy = 0.75
+	light.omni_range = 12.0
+	building.add_child(light)
+
+func _store_collision_box(parent: StaticBody3D, node_name: String, at: Vector3, dimensions: Vector3) -> void:
+	var collision := CollisionShape3D.new()
+	collision.name = node_name
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(12.5, 5.8, 9.4)
-	shape_node.shape = shape
-	shape_node.position.y = 2.9
-	blocker.add_child(shape_node)
-	building.add_child(blocker)
+	shape.size = dimensions
+	collision.shape = shape
+	collision.position = at
+	parent.add_child(collision)
+
+func _populate_store_interior(building: Node3D, kind: String) -> void:
+	var shelf := _solid_material(Color(0.37, 0.28, 0.20), 0.78)
+	var products := [Color(0.70, 0.26, 0.16), Color(0.19, 0.43, 0.34), Color(0.83, 0.66, 0.27), Color(0.25, 0.39, 0.57)]
+	if kind == "armaria":
+		var gunmetal := _solid_material(Color(0.18, 0.22, 0.23), 0.37)
+		var brass := _solid_material(Color(0.74, 0.54, 0.18), 0.66)
+		for side in [-1.0, 1.0]:
+			_add_box_to(building, "ArmoryCabinet_%d" % int(side), Vector3(side * 4.3, 1.5, 0.0), Vector3(1.0, 2.9, 6.6), shelf, false)
+			for item in range(4):
+				_add_box_to(building, "EquipmentDisplay_%d_%d" % [int(side), item], Vector3(side * 3.72, 0.78 + float(item) * 0.48, -2.0 + float(item) * 1.3), Vector3(0.13, 0.16, 0.85), gunmetal, false)
+		_add_box_to(building, "ArmoryCounter", Vector3(0.0, 0.58, -3.2), Vector3(4.6, 1.16, 1.15), shelf, false)
+		_add_box_to(building, "ArmoryCounterTop", Vector3(0.0, 1.2, -3.2), Vector3(4.75, 0.12, 1.24), brass, false)
+		_add_boutique_label(building, "ArmoryLabel", "EQUIPAMENTOS • ATENDIMENTO NO CAIXA", Vector3(0.0, 3.55, -4.05), 15, Color(0.91, 0.78, 0.48))
+	elif kind == "mercado":
+		for side in [-1.0, 1.0]:
+			var shelf_x: float = side * 4.35
+			_add_box_to(building, "MarketGondola_%d" % int(side), Vector3(shelf_x, 1.4, -0.2), Vector3(1.0, 2.7, 7.0), shelf, false)
+			for level in range(4):
+				_add_box_to(building, "GroceryShelf_%d_%d" % [int(side), level], Vector3(shelf_x, 0.68 + float(level) * 0.62, -0.2), Vector3(1.12, 0.08, 7.1), _solid_material(Color(0.72, 0.72, 0.64), 0.8), false)
+				for product in range(5):
+					_add_box_to(building, "GroceryProduct_%d_%d_%d" % [int(side), level, product], Vector3(shelf_x - side * 0.2, 0.9 + float(level) * 0.62, -2.8 + float(product) * 1.25), Vector3(0.4, 0.34, 0.38), _solid_material(products[(product + level) % products.size()], 0.76), false)
+		_add_box_to(building, "CheckoutDesk", Vector3(0.0, 0.55, -3.25), Vector3(4.0, 1.1, 1.1), shelf, false)
+		_add_box_to(building, "ColdDrinkFridge", Vector3(0.0, 1.55, -4.0), Vector3(3.5, 2.8, 0.35), _solid_material(Color(0.31, 0.58, 0.62), 0.24), false)
+		_add_boutique_label(building, "MarketServiceLabel", "MERCEARIA • BEBIDAS • CAIXA", Vector3(0.0, 4.15, -3.95), 15, Color(0.92, 0.89, 0.77))
+	elif kind == "farmacia":
+		var white := _solid_material(Color(0.84, 0.87, 0.83), 0.84)
+		var green := _solid_material(Color(0.16, 0.56, 0.43), 0.64)
+		for side in [-1.0, 1.0]:
+			var cabinet_x: float = side * 4.25
+			_add_box_to(building, "PharmacyCabinet_%d" % int(side), Vector3(cabinet_x, 1.5, -0.1), Vector3(0.9, 2.9, 6.8), white, false)
+			for level in range(4):
+				_add_box_to(building, "MedicineShelf_%d_%d" % [int(side), level], Vector3(cabinet_x - side * 0.1, 0.75 + float(level) * 0.62, -0.1), Vector3(1.04, 0.08, 6.9), green, false)
+				for item in range(5):
+					_add_box_to(building, "MedicineBox_%d_%d_%d" % [int(side), level, item], Vector3(cabinet_x - side * 0.2, 0.95 + float(level) * 0.62, -2.5 + float(item) * 1.15), Vector3(0.37, 0.32, 0.34), _solid_material(products[(item + level) % products.size()], 0.86), false)
+		_add_box_to(building, "PharmacyCounter", Vector3(0.0, 0.55, -3.2), Vector3(4.2, 1.1, 1.1), white, false)
+		_add_box_to(building, "PharmacyCounterTop", Vector3(0.0, 1.15, -3.2), Vector3(4.35, 0.12, 1.18), green, false)
+		_add_box_to(building, "MedicalCrossVertical", Vector3(0.0, 3.5, -4.02), Vector3(0.22, 0.9, 0.12), green, false)
+		_add_box_to(building, "MedicalCrossHorizontal", Vector3(0.0, 3.5, -4.02), Vector3(0.9, 0.22, 0.12), green, false)
+		_add_boutique_label(building, "PharmacyLabel", "BALCÃO DE ATENDIMENTO", Vector3(0.0, 2.25, -3.95), 14, Color(0.93, 0.97, 0.91))
+	else:
+		var concrete := _solid_material(Color(0.43, 0.48, 0.48), 0.88)
+		var hazard := _solid_material(Color(0.83, 0.62, 0.15), 0.7)
+		for side in [-1.0, 1.0]:
+			_add_box_to(building, "GarageLiftPost_%d" % int(side), Vector3(side * 3.4, 1.7, -0.1), Vector3(0.32, 3.4, 5.5), concrete, false)
+			_add_box_to(building, "LiftArm_%d" % int(side), Vector3(side * 2.3, 1.0, -0.1), Vector3(2.2, 0.18, 0.9), hazard, false)
+			_add_cylinder(building, "Tire_%d" % int(side), Vector3(side * 4.55, 0.68, -3.3), 0.62, 0.62, 0.34, 32, _solid_material(Color(0.1, 0.11, 0.11), 0.97))
+		_add_box_to(building, "MechanicBench", Vector3(0.0, 0.57, -3.35), Vector3(3.4, 1.14, 0.95), shelf, false)
+		_add_box_to(building, "ToolBoard", Vector3(0.0, 3.0, -4.03), Vector3(5.2, 1.45, 0.12), concrete, false)
+		for tool in range(5):
+			_add_box_to(building, "WallTool_%d" % tool, Vector3(-1.8 + float(tool) * 0.9, 3.0, -3.94), Vector3(0.14, 0.65, 0.08), hazard, false)
+		_add_boutique_label(building, "GarageLabel", "BOX 01 • ÁREA DE SERVIÇO", Vector3(0.0, 4.2, -3.96), 15, Color(0.97, 0.87, 0.57))
 
 func _build_boutique() -> int:
 	var shop := Node3D.new()
@@ -441,10 +620,17 @@ func _build_urban_furniture() -> void:
 	_add_bench(Vector3(-8.0, 0.0, 10.5), 0.0, "PlazaBenchWest")
 	_add_bench(Vector3(8.0, 0.0, 10.5), PI, "PlazaBenchEast")
 
-	for x in [-42.0, -8.0, 6.0, 30.0, 42.0]:
-		_add_streetlight(Vector3(x, 0.0, -10.0), x, PI * 0.5)
-	for x in [-11.0, 11.0]:
-		_add_streetlight(Vector3(x, 0.0, 18.0), x + 100.0, -PI * 0.5)
+	# Iluminação acompanha os dois lados da via ampliada, sem bloquear as portas das lojas.
+	for index in range(-4, 5):
+		if index == 0:
+			continue
+		var x := float(index) * 18.0
+		_add_streetlight(Vector3(x, 0.0, -10.1), x + 100.0, PI * 0.5)
+		_add_streetlight(Vector3(x, 0.0, 1.0), x + 200.0, -PI * 0.5)
+	for x in [-80.0, -30.0, 0.0, 30.0, 80.0]:
+		_add_trash_can(Vector3(x, 0.08, -9.9))
+	for x in [-68.0, -24.0, 24.0, 68.0]:
+		_add_trash_can(Vector3(x, 0.08, 1.0))
 
 	_add_street_sign(Vector3(5.2, 0.0, 0.0))
 	_add_manholes()
@@ -491,16 +677,47 @@ func _visible_bounds(root_node: Node3D) -> AABB:
 	return result
 
 func _add_streetlight(at: Vector3, variant: float, yaw: float) -> void:
-	var lamp := Node3D.new()
-	lamp.name = "Streetlight_%02d" % int(absf(variant))
+	var lamp := STREET_LAMP_SCENE.instantiate() as Node3D
+	lamp.name = "PolyHavenStreetlight_%02d" % int(absf(variant))
 	lamp.position = at
 	lamp.rotation.y = yaw
 	add_child(lamp)
-	_add_cylinder(lamp, "Pole", Vector3(0.0, 2.45, 0.0), 0.075, 0.09, 4.9, 12, _metal_material)
-	_add_cylinder(lamp, "Base", Vector3(0.0, 0.16, 0.0), 0.17, 0.17, 0.32, 12, _metal_material)
-	_add_box_to(lamp, "Arm", Vector3(0.48, 4.72, 0.0), Vector3(0.95, 0.075, 0.09), _metal_material, false)
-	_add_box_to(lamp, "WarmLED", Vector3(0.82, 4.62, 0.0), Vector3(0.42, 0.11, 0.22), _lamp_material, false)
-	_add_box("LampBaseCollision_%02d" % int(absf(variant)), at + Vector3(0.0, 0.8, 0.0), Vector3(0.3, 1.6, 0.3), null, true, true)
+	var body := StaticBody3D.new()
+	body.name = "StreetlightCollision_%02d" % int(absf(variant))
+	body.position = at + Vector3(0.0, 1.95, 0.0)
+	var shape_node := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.13
+	shape.height = 3.9
+	shape_node.shape = shape
+	body.add_child(shape_node)
+	add_child(body)
+	var light := SpotLight3D.new()
+	light.name = "StreetlightBeam"
+	light.position = at + Vector3(0.0, 3.62, 0.0)
+	light.rotation_degrees.x = -90.0
+	light.light_color = Color(1.0, 0.82, 0.58)
+	light.light_energy = 0.7
+	light.spot_range = 13.0
+	light.spot_angle = 58.0
+	light.shadow_enabled = false
+	add_child(light)
+
+func _add_trash_can(at: Vector3) -> void:
+	var bin := TRASH_CAN_SCENE.instantiate() as Node3D
+	bin.name = "PolyHavenMetalTrashCan_%d_%d" % [int(at.x), int(at.z * 10.0)]
+	bin.position = at
+	add_child(bin)
+	var body := StaticBody3D.new()
+	body.name = bin.name + "Collision"
+	body.position = at + Vector3(0.0, 0.46, 0.0)
+	var collision := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.3
+	shape.height = 0.92
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
 
 func _add_street_sign(at: Vector3) -> void:
 	var sign := Node3D.new()
@@ -767,6 +984,36 @@ func _add_cylinder(parent: Node3D, node_name: String, at: Vector3, top_radius: f
 	cylinder.height = height
 	cylinder.radial_segments = segments
 	instance.mesh = cylinder
+	instance.material_override = material
+	instance.position = at
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+func _add_torus(parent: Node3D, node_name: String, at: Vector3, major_radius: float, tube_radius: float, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	var torus := TorusMesh.new()
+	torus.inner_radius = major_radius - tube_radius
+	torus.outer_radius = major_radius + tube_radius
+	torus.rings = 72
+	torus.ring_segments = 16
+	instance.mesh = torus
+	instance.material_override = material
+	instance.position = at
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+func _add_sphere(parent: Node3D, node_name: String, at: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 32
+	sphere.rings = 16
+	instance.mesh = sphere
 	instance.material_override = material
 	instance.position = at
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -1,49 +1,40 @@
-# Santa RP — milestone 1: lobby urbano
+# Santa RP — lobby urbano de Santa Aurora
 
 ## Escopo
 
-O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua. A lanchonete e a boutique podem ser visitadas por dentro; loja de armas, mercado, farmácia e oficina são fachadas decorativas sem funcionamento ou interação. Inclui um personagem humanoide 3D realista, rigado e animado, com câmera em terceira pessoa. Fora do escopo: mapa de mundo aberto, veículos, contas e multiplayer/servidor.
+Lobby 3D procedural para Godot 4, em escala de bairro, com direção visual semi-realista e materiais PBR; evita a estética low-poly. A lanchonete BurgerPiz e a boutique existente são preservadas. Armaria, mercado, farmácia e oficina agora têm portas automáticas, interiores temáticos e iluminação. O personagem humanoide rigado, câmera de terceira pessoa, joystick em todas as direções e botão CORRER permanecem. Veículos, multiplayer e sistemas de RP ficam para etapas futuras.
 
 ## Composição e coordenadas
 
-A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso-base cobre 120 × 120 m. A rua corre no eixo X, centrada em Z = −5 m (9 m de largura), com asfalto, duas linhas amarelas, faixa de pedestres e bueiros. As calçadas norte (Z −12,5 a −9,5) e sul têm 2,5–3 m. A praça fica ao sul da via, com faixa tátil até a travessia, dois bancos, seis floreiras com jacarandás, luminárias e sinalização “CENTRO”. O cenário próximo do BurgerPiz agora mantém árvores, folhagem, postes e edifícios/objetos 3D dentro dos limites do lobby, sem usar os objetos remotos do GLB.
+A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso do mundo mede 180 × 120 m. A rua passa pelo eixo X, ao longo de 180 m, centralizada em Z = −5 m e com 9 m de largura. Calçadas, meio-fio, faixa de pedestres, pintura viária e bueiros acompanham a extensão. A praça ao sul ganhou pavimentação de 54 × 37 m, faixa tátil e uma fonte procedural em pedra com bacia escalonada, anéis metálicos, água animada e jatos; a fonte usa geometria circular de alta resolução, não o GLB stylized preexistente.
 
-| Elemento | Posição/uso atual |
+| Elemento | Posição/uso |
 |---|---|
-| Jogador | Modelo GLB humanoide realista em `assets/modelos/avatar_santa_rp_animated.glb`, com esqueleto bípede e caminhada; em (0, 0,08, 10), olhando para as lojas, com câmera em terceira pessoa e braço de proteção contra paredes |
-| Lanchonete BurgerPiz | Raiz em (−21, 0, −38,44), sem rotação: placa e vitrine voltadas para a rua, frente rente à calçada (Z ≈ −13) |
-| Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
-| Modas Santa Aurora | Boutique procedural própria, centrada em (21, 0, −20), com 22 × 14 m, fachada de vidro, toldo, letreiro e salão com araras, roupas 3D, expositores, caixa e provadores |
-| Entrada da boutique | Vão central frontal de 5,5 m, voltado para +Z/rua; vitrines, laterais e fundo bloqueiam a passagem; corredor central interno fica livre |
-| Loja de armas, mercado, farmácia e oficina | Fachadas cenográficas estáticas ao longo dos lados da rua; têm letreiros e vitrines, mas não têm interior acessível, estoque, menus ou interação |
-| Estacionamento | Asfalto com vagas marcadas atrás da lanchonete (Z ≈ −44 a −55) |
+| Jogador | Avatar GLB em (0, 0,08, 10), câmera em terceira pessoa protegida por SpringArm, controles móveis mantidos. |
+| BurgerPiz | Raiz em (−21, 0, −38,44); preservada com interior e porta acessível. |
+| Modas Santa Aurora | Boutique procedural preservada em (21, 0, −20), com piso de 22 × 14 m, entrada ampla e salão de roupas. |
+| Armaria | Centro em (−65, 0, −18,1), com expositores de equipamentos, balcão e letreiro. |
+| Mercado | Centro em (−43, 0, −18,1), com gôndolas, produtos, geladeira e caixa. |
+| Farmácia | Centro em (43, 0, −18,1), com prateleiras, caixas de medicamento, cruz e balcão. |
+| Oficina | Centro em (65, 0, −18,1), com elevadores, braços de serviço, pneus, bancada e ferramentas. |
+| Mobiliário urbano | Postes e lixeiras metálicas texturizados acompanham os dois lados da rua. Bancos da praça são preservados. |
 
-## Filtragem do BurgerPiz e colisão
+As quatro lojas novas são cascas de alvenaria com vãos envidraçados, duas folhas automáticas de vidro e colisores independentes nas paredes. Ao aproximar o jogador, as portas abrem; cada salão tem mobiliário e ambientação coerentes com o comércio. Não há ainda sistemas de compra, inventário, serviços ou interações de RP.
 
-O GLB original tem 770 MeshInstances numa cena de ~408 × 27 × 270 m. O lobby agora mantém visíveis os meshes próximos a Santa Aurora, dentro de ±58 m, incluindo árvores, folhagem, luminárias e construções próximas, e oculta o cenário remoto. Os componentes em torno da lanchonete permanecem visíveis; um adorno periférico e os arbustos diante da entrada ficam ocultos. Malhas decorativas não geram colisão nem sombras dinâmicas caras; a colisão da BurgerPiz continua restrita à construção e ao mobiliário.
+## Direção visual e assets
 
-A lanchonete mantém colisão estática trimesh, com recorte de porta e colisão para seu interior. A boutique usa colisores estruturais simples, paredes laterais e do fundo e painéis da vitrine; sua entrada central permanece aberta e a colisão não recobre a loja inteira com triângulos. As quatro fachadas extras são bloqueadas por colisores simples e não oferecem entradas. Muros invisíveis nos limites do mundo impedem sair da área.
+Mapas PBR 1K de reboco, tijolo e ladrilho de concreto enriquecem superfícies e pisos. Os modelos glTF do poste urbano e da lixeira metálica usam materiais/texturas de Poly Haven (CC0). A água da fonte usa o shader `assets/shaders/fountain_water.gdshader`; troncos e vegetação existentes continuam texturizados e com movimento suave. A malha stylized de fonte que já estava no repositório não é instanciada. Fontes e licença constam em `docs/ASSET_CREDITS.md`.
 
-## Controles
+O GLB original do BurgerPiz é mantido: objetos próximos e vegetação adequada ao lote continuam visíveis, enquanto cenários remotos ou conflitantes são filtrados. Colisões foram preservadas e o vão de entrada da lanchonete permanece recortado. Bancos/cadeiras e seus apoios no chão foram mantidos. Não foram adicionadas árvores de pacotes de alto custo para reduzir o peso e o risco de desempenho em celulares.
 
-No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick captura o dedo que o iniciou globalmente até a soltura, inclusive fora do controle; o eixo suporta as quatro direções e diagonais, ignora dedos secundários sobrepostos e limpa ao perder foco. Arrastes iniciados do lado direito giram o personagem e a câmera; gestos que começam à esquerda não mudam de função ao cruzar a tela. O botão `CORRER` conserva o ícone de corrida e ativa o sprint. O GLB traz rig humanoide e animação `walk` em loop; a caminhada toca enquanto o jogador se move e pausa em uma pose relaxada quando para. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
+## Controles preservados
 
-## Direção visual, animação e otimização
+No desktop, WASD move e Shift corre. No toque, o joystick global captura e acompanha o dedo mesmo fora de sua área; suporta avanço, recuo, esquerda, direita e diagonais, ignora contatos secundários e limpa o estado ao perder foco. Arrastes iniciados do lado direito controlam o olhar. O botão CORRER mantém o ícone e o rótulo.
 
-Renderer **GL Compatibility** mantido. Texturas PBR 1K em asfalto, concreto e jacarandá; céu procedural; sol de tarde com sombras até 48 m. Fachadas da lanchonete projetam sombra; folhas, bancos, luminárias e peças pequenas não. Os interiores têm luz quente sem sombra dinâmica. As jacarandás balançam suavemente (rotação da copa em `scripts/tree_sway.gd`) e as folhas ondulam no shader `foliage_cutout.gdshader`. Os dois bancos da praça usam ripas de madeira e armações metálicas montadas explicitamente no lobby, com pés no chão e colisão de bloqueio; isso evita peças desconectadas da composição modular do GLTF original.
+## Testes e limitações
 
-## Validação realizada
+Validado em Godot 4.7.2 headless. `tests/lobby_smoke_test.gd` verifica personagem, fonte, acessibilidade/colisão das lojas, mobiliário urbano, movimento, corrida, boutique, lanchonete e entrada automática do mercado. `tests/lobby_touch_test.gd` cobre toque, multitouch, direções do joystick, câmera e botão de corrida; `tests/lobby_character_test.gd` cobre rig, animação e câmera. A validação em aparelho Android e as medições de FPS/memória ainda não foram feitas.
 
-Testado em Godot 4.7.2 (projeto declara 4.3), headless e sob Xvfb/Mesa. Para repetir:
+## Próxima etapa
 
-```sh
-godot --headless --path . --script res://tests/lobby_smoke_test.gd
-```
-
-`tests/lobby_smoke_test.gd` verifica avatar, câmera, lojas e colisões; movimento, corrida, entradas acessíveis, cenário com vegetação, bancos e postes. `tests/lobby_touch_test.gd` envia eventos pelo Viewport e cobre captura e soltura fora, multitouch, quatro direções, diagonal, olhar da câmera e foco; `tests/lobby_character_test.gd` valida corpo, rig, caminhada, colisão e câmera. Captura em [`lobby_preview.png`](lobby_preview.png).
-
-**Não houve teste em aparelho Android nem perfil de FPS/memória.** O desempenho do cenário mais completo ainda deve ser medido em hardware-alvo.
-
-## Pendências para próximos marcos
-
-Completar a quadra com mais edifícios verificados; polir interiores (portas com animação, luzes de vitrine); validar em aparelho; medir FPS/memória em Android; expandir a personalização do avatar e as animações; e só então iniciar RP em mundo aberto e rede. Créditos em [`ASSET_CREDITS.md`](ASSET_CREDITS.md).
+Com a revisão do lobby concluída e validada, a próxima etapa combinada é começar a colocar prédios. A entrada de novos edifícios deve manter a escala e o acabamento PBR e ser testada em celular antes de expandir a quadra. Créditos completos em `docs/ASSET_CREDITS.md`.
