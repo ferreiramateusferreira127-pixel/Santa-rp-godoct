@@ -17,6 +17,10 @@ func run_tests() -> void:
 	name_input.text = "TouchTest"
 	start_button.pressed.emit()
 	await physics_frame
+	_check(selection.visible and not bool(lobby.get("_game_started")), "nome sem underline mantém o menu e bloqueia controles")
+	name_input.text = "Touch_Test"
+	start_button.pressed.emit()
+	await physics_frame
 	viewport = root.get_viewport()
 	var joystick: Control = lobby.get_node("HUD/Overlay/Joystick")
 	var player: CharacterBody3D = lobby.get_node("Player")

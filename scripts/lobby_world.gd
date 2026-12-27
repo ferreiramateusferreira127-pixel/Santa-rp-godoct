@@ -34,6 +34,8 @@ const WORLD_DEPTH := 150.0
 const BOUTIQUE_SCALE := 1.18
 const STOREFRONT_SCALE := 1.15
 const BACK_BUILDING_SCALE := 1.14
+const PLAYER_FACING_YAW := -PI * 0.5
+const PLAYER_SEATED_PELVIS_HEIGHT := 0.485 * 1.72
 
 const STREET_CENTER_Z := -5.0
 const STREET_WIDTH := 9.0
@@ -65,6 +67,8 @@ var _soil_material: StandardMaterial3D
 var _metal_material: StandardMaterial3D
 var _lamp_material: StandardMaterial3D
 var _bark_material: StandardMaterial3D
+var _fountain_water_drops: Array[MeshInstance3D] = []
+var _fountain_water_clock := 0.0
 var _player: CharacterBody3D
 var _swing_door_pivots: Array[Node3D] = []
 var _playground_interaction_areas: Array[Area3D] = []
@@ -87,6 +91,7 @@ var _hotel_greeting_player: AudioStreamPlayer3D
 var _hotel_subtitle: Label3D
 var _hotel_room_rented := false
 var _active_activity := ""
+var _activity_stage := ""
 var _active_park: Node3D
 var _activity_elapsed := 0.0
 var _saved_player_position := Vector3.ZERO
@@ -112,6 +117,7 @@ func _process(delta: float) -> void:
 		var is_near := _player.global_position.distance_to(pivot.global_position) < 4.2
 		var target := open_angle if is_near else 0.0
 		pivot.rotation.y = lerp_angle(pivot.rotation.y, target, clampf(delta * 3.2, 0.0, 1.0))
+	_update_fountain_water(delta)
 	_update_contextual_interaction()
 	if not _active_activity.is_empty():
 		_update_playground_activity(delta)
@@ -252,18 +258,21 @@ func _build_fountain(at: Vector3) -> void:
 	fountain.name = "PracaCentralFountain"
 	fountain.position = at
 	add_child(fountain)
-	var stone := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 2.2, 0.78)
+	var stone := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 2.2, 0.58)
 	stone.roughness_texture = CONCRETE_TILES_ROUGH
-	stone.albedo_color = Color(0.79, 0.80, 0.76)
-	var dark_stone := _solid_material(Color(0.24, 0.29, 0.29), 0.34)
+	stone.albedo_color = Color(0.38, 0.62, 0.82)
+	var dark_stone := _solid_material(Color(0.08, 0.24, 0.39), 0.28)
 	var brass := _solid_material(Color(0.57, 0.39, 0.16), 0.32)
 	var water := ShaderMaterial.new()
 	water.shader = FOUNTAIN_WATER_SHADER
 	var water_glint := StandardMaterial3D.new()
-	water_glint.albedo_color = Color(0.36, 0.76, 0.79, 0.72)
+	water_glint.albedo_color = Color(0.18, 0.55, 0.84, 0.88)
 	water_glint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water_glint.roughness = 0.12
-	water_glint.metallic = 0.16
+	water_glint.roughness = 0.18
+	water_glint.metallic = 0.0
+	water_glint.emission_enabled = true
+	water_glint.emission = Color(0.025, 0.11, 0.20)
+	water_glint.emission_energy_multiplier = 0.10
 
 	# Bacia ampla de pedra polida, com geometria circular de alta resolução.
 	_add_cylinder(fountain, "FountainApron", Vector3(0.0, 0.12, 0.0), 4.75, 4.75, 0.24, 72, stone)
@@ -272,7 +281,7 @@ func _build_fountain(at: Vector3) -> void:
 	_add_cylinder(fountain, "BasinWall", Vector3(0.0, 0.79, 0.0), 4.38, 4.58, 0.80, 72, stone)
 	_add_torus(fountain, "BasinRim", Vector3(0.0, 1.20, 0.0), 4.36, 0.16, stone)
 	_add_torus(fountain, "BasinTrim", Vector3(0.0, 1.08, 0.0), 4.29, 0.045, brass)
-	_add_cylinder(fountain, "BasinWater", Vector3(0.0, 1.12, 0.0), 4.12, 4.12, 0.025, 72, water)
+	_add_cylinder(fountain, "BasinWater", Vector3(0.0, 1.25, 0.0), 4.12, 4.12, 0.035, 72, water)
 	var basin_body := StaticBody3D.new()
 	basin_body.name = "FountainBasinCollision"
 	var basin_shape_node := CollisionShape3D.new()
@@ -292,22 +301,51 @@ func _build_fountain(at: Vector3) -> void:
 	_add_cylinder(fountain, "ColumnShaft", Vector3(0.0, 2.74, 0.0), 0.56, 0.82, 0.90, 56, stone)
 	_add_cylinder(fountain, "UpperBowlUnderside", Vector3(0.0, 3.30, 0.0), 1.30, 0.53, 0.38, 64, stone)
 	_add_torus(fountain, "UpperBowlRim", Vector3(0.0, 3.50, 0.0), 1.28, 0.11, brass)
-	_add_cylinder(fountain, "UpperBowlWater", Vector3(0.0, 3.47, 0.0), 1.13, 1.13, 0.018, 56, water)
+	_add_cylinder(fountain, "UpperBowlWater", Vector3(0.0, 3.52, 0.0), 1.13, 1.13, 0.028, 56, water)
 	_add_cylinder(fountain, "CrownPedestal", Vector3(0.0, 3.82, 0.0), 0.43, 0.60, 0.48, 48, stone)
 	_add_torus(fountain, "CrownCollar", Vector3(0.0, 4.02, 0.0), 0.47, 0.065, brass)
 	_add_sphere(fountain, "Finial", Vector3(0.0, 4.24, 0.0), 0.23, brass)
 	for angle_index in range(8):
 		var angle := TAU * float(angle_index) / 8.0
 		var jet_at := Vector3(cos(angle) * 1.22, 3.62, sin(angle) * 1.22)
-		_add_cylinder(fountain, "OuterJet_%02d" % angle_index, jet_at + Vector3(0.0, 0.31, 0.0), 0.035, 0.055, 0.62, 16, water_glint)
-		_add_sphere(fountain, "JetCap_%02d" % angle_index, jet_at + Vector3(0.0, 0.63, 0.0), 0.085, water_glint)
-	_add_cylinder(fountain, "CrownJet", Vector3(0.0, 4.35, 0.0), 0.045, 0.07, 0.62, 20, water_glint)
+		_add_cylinder(fountain, "OuterJet_%02d" % angle_index, jet_at + Vector3(0.0, 0.24, 0.0), 0.026, 0.04, 0.48, 16, water_glint)
+		_add_sphere(fountain, "JetCap_%02d" % angle_index, jet_at + Vector3(0.0, 0.49, 0.0), 0.055, water_glint)
+	_add_cylinder(fountain, "CrownJet", Vector3(0.0, 4.30, 0.0), 0.035, 0.05, 0.50, 20, water_glint)
+	_fountain_water_drops.clear()
+	for angle_index in range(8):
+		var angle := TAU * float(angle_index) / 8.0
+		var start := Vector3(cos(angle) * 1.22, 3.50, sin(angle) * 1.22)
+		var finish := Vector3(cos(angle) * 3.65, 1.34, sin(angle) * 3.65)
+		var waterfall := Node3D.new()
+		waterfall.name = "FountainWaterfall_%02d" % angle_index
+		fountain.add_child(waterfall)
+		var fall_direction := (finish - start).normalized()
+		for drop_index in range(6):
+			var drop := _add_sphere(waterfall, "FountainCascadeDrop_%02d_%d" % [angle_index, drop_index], start, 0.058 if drop_index % 2 == 0 else 0.046, water_glint)
+			drop.quaternion = Quaternion(Vector3.UP, fall_direction)
+			drop.scale = Vector3(0.72, 1.55, 0.72)
+			_fountain_water_drops.append(drop)
 	for lamp_index in range(4):
 		var angle := TAU * float(lamp_index) / 4.0 + PI * 0.25
 		var lamp_at := Vector3(cos(angle) * 4.75, 0.25, sin(angle) * 4.75)
 		_add_cylinder(fountain, "ApronBollard_%d" % lamp_index, lamp_at + Vector3(0.0, 0.18, 0.0), 0.085, 0.11, 0.36, 24, dark_stone)
 		_add_sphere(fountain, "ApronLantern_%d" % lamp_index, lamp_at + Vector3(0.0, 0.43, 0.0), 0.11, brass)
 	print("Fountain built: 72-segment basin, animated PBR water and eight jets")
+
+func _update_fountain_water(delta: float) -> void:
+	if _fountain_water_drops.is_empty():
+		return
+	_fountain_water_clock += delta
+	for index in range(_fountain_water_drops.size()):
+		var drop := _fountain_water_drops[index]
+		if not is_instance_valid(drop):
+			continue
+		var angle := TAU * float(index / 6) / 8.0 + sin(_fountain_water_clock * 1.4 + float(index)) * 0.025
+		var phase := fposmod(_fountain_water_clock * 0.82 + float(index % 6) / 6.0, 1.0)
+		var radius := lerpf(1.22, 3.65, phase)
+		var height := lerpf(3.50, 1.34, phase) - sin(phase * PI) * 0.08
+		drop.position = Vector3(cos(angle) * radius, height, sin(angle) * radius)
+		drop.scale = Vector3(0.72, 1.55, 0.72) * lerpf(0.78, 1.16, phase)
 
 func _build_playground() -> void:
 	var park := Node3D.new()
@@ -822,6 +860,7 @@ func _start_playground_activity(zone: Area3D) -> void:
 	_player.call("set_interaction_locked", true)
 	_player.call("set_activity_animation", true)
 	_activity_elapsed = 0.0
+	_activity_stage = ""
 	_active_swing_seat = null
 	_active_swing_chain_a = null
 	_active_swing_chain_b = null
@@ -846,6 +885,7 @@ func _start_playground_activity(zone: Area3D) -> void:
 	if _context_button != null:
 		_context_button.text = "SAIR"
 		_context_button.visible = true
+	_update_playground_activity(0.0)
 
 func _stop_playground_activity() -> void:
 	if _active_park != null:
@@ -856,17 +896,17 @@ func _stop_playground_activity() -> void:
 			_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, 1.28, 38.78))
 		if _active_swing_chain_b != null:
 			_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, 1.28, 39.22))
-			if _active_seesaw_board != null:
-				_active_seesaw_board.rotation = _saved_seesaw_board_rotation
-			for side in [-1, 1]:
-				var seat := _active_park.get_node_or_null("SeesawSeat_%d" % side) as MeshInstance3D
-				var handle := _active_park.get_node_or_null("SeesawHandle_%d" % side) as MeshInstance3D
-				if seat != null:
-					seat.position = Vector3(float(side) * 2.0, 1.08, 33.8)
-					seat.rotation = Vector3.ZERO
-				if handle != null:
-					handle.position = Vector3(float(side) * 2.0, 1.12, 33.8)
-					handle.rotation = Vector3.ZERO
+		if _active_seesaw_board != null:
+			_active_seesaw_board.rotation = _saved_seesaw_board_rotation
+		for side in [-1, 1]:
+			var seat := _active_park.get_node_or_null("SeesawSeat_%d" % side) as MeshInstance3D
+			var handle := _active_park.get_node_or_null("SeesawHandle_%d" % side) as MeshInstance3D
+			if seat != null:
+				seat.position = Vector3(float(side) * 2.0, 1.08, 33.8)
+				seat.rotation = Vector3.ZERO
+			if handle != null:
+				handle.position = Vector3(float(side) * 2.0, 1.12, 33.8)
+				handle.rotation = Vector3.ZERO
 	_player.global_position = _saved_player_position
 	_player.rotation = _saved_player_rotation
 	_player.velocity = Vector3.ZERO
@@ -878,6 +918,7 @@ func _stop_playground_activity() -> void:
 	_player.call("set_interaction_locked", false)
 	_player.call("set_activity_animation", false)
 	_active_activity = ""
+	_activity_stage = ""
 	_active_park = null
 	_active_swing_seat = null
 	_active_swing_chain_a = null
@@ -886,73 +927,90 @@ func _stop_playground_activity() -> void:
 	_active_seesaw_seats.clear()
 	_active_seesaw_handles.clear()
 
-func _move_activity_character(local_position: Vector3, lean: float = 0.0) -> void:
+func _move_activity_character(local_position: Vector3, facing_offset: float = 0.0, lean: float = 0.0) -> void:
 	if _active_park == null:
 		return
 	_player.global_position = _active_park.to_global(local_position)
 	var avatar := _player.get_node_or_null("AvatarVisuals") as Node3D
 	if avatar != null:
-		avatar.rotation = _saved_avatar_rotation + Vector3(lean, 0.0, 0.0)
+		var target_world_yaw := PLAYER_FACING_YAW + facing_offset
+		avatar.rotation = Vector3(lean, target_world_yaw - _player.global_rotation.y, 0.0)
 
 func _update_playground_activity(delta: float) -> void:
 	_activity_elapsed += delta
 	match _active_activity:
 		"slide":
-			var phase := fposmod(_activity_elapsed, 8.0)
-			var stair_bottom := Vector3(8.65, 0.12, 42.0)
-			var platform_top := Vector3(8.65, 2.08, 38.25)
-			var slide_end := Vector3(6.0, 0.12, 44.0)
-			if phase < 2.6:
-				var progress := phase / 2.6
-				var step_count := progress * 4.0
-				var step_index := mini(int(floor(step_count)), 3)
-				var step_fraction := step_count - float(step_index)
-				var step_a := Vector3(8.65, 0.12 + float(step_index) * 0.47, 42.0 - float(step_index) * 0.86)
-				var step_b := Vector3(8.65, 0.12 + float(step_index + 1) * 0.47, 42.0 - float(step_index + 1) * 0.86)
-				_move_activity_character(step_a.lerp(step_b, step_fraction))
-			elif phase < 2.95:
-				_move_activity_character(platform_top)
-			elif phase < 4.65:
-				var slide_progress := smoothstep(2.95, 4.65, phase)
-				_move_activity_character(platform_top.lerp(slide_end, slide_progress), -0.24)
-			elif phase < 5.05:
-				_move_activity_character(slide_end)
+			var phase := fposmod(_activity_elapsed, 8.15)
+			var stair_points: Array[Vector3] = [Vector3(8.65, 0.08, 42.05), Vector3(8.65, 0.34, 40.0), Vector3(8.65, 0.77, 39.46), Vector3(8.65, 1.20, 38.92), Vector3(8.65, 1.63, 38.38), Vector3(6.0, 2.02, 39.0)]
+			if phase < 2.8:
+				_activity_stage = "slide_climb"
+				var stair_progress := phase / 2.8 * float(stair_points.size() - 1)
+				var stair_index := mini(int(floor(stair_progress)), stair_points.size() - 2)
+				var stair_fraction := smoothstep(0.0, 1.0, stair_progress - float(stair_index))
+				_move_activity_character(stair_points[stair_index].lerp(stair_points[stair_index + 1], stair_fraction))
+			elif phase < 3.35:
+				_activity_stage = "slide_turn"
+				var turn_progress := smoothstep(2.8, 3.35, phase)
+				_move_activity_character(Vector3(6.0, 2.02, 39.0), PI * turn_progress)
+			elif phase < 3.85:
+				_activity_stage = "slide_sit"
+				var sit_progress := smoothstep(3.35, 3.85, phase)
+				_move_activity_character(Vector3(6.0, lerpf(2.02, 1.86, sit_progress), lerpf(39.0, 39.82, sit_progress)), PI)
+			elif phase < 5.3:
+				_activity_stage = "slide_descent"
+				var slide_progress := smoothstep(3.85, 5.3, phase)
+				_move_activity_character(Vector3(6.0, 1.86, 39.82).lerp(Vector3(6.0, 0.12, 44.05), slide_progress), PI, -0.12)
+			elif phase < 5.75:
+				_activity_stage = "slide_turn"
+				var dismount_progress := smoothstep(5.3, 5.75, phase)
+				_move_activity_character(Vector3(6.0, 0.08, 44.05), PI * (1.0 - dismount_progress))
+			elif phase < 6.85:
+				_activity_stage = "slide_return"
+				var north_progress := smoothstep(5.75, 6.85, phase)
+				_move_activity_character(Vector3(6.0, 0.08, lerpf(44.05, 42.05, north_progress)))
 			else:
-				var return_progress := smoothstep(5.05, 8.0, phase)
-				_move_activity_character(slide_end.lerp(stair_bottom, return_progress))
+				_activity_stage = "slide_return"
+				var stair_return_progress := smoothstep(6.85, 8.15, phase)
+				_move_activity_character(Vector3(lerpf(6.0, 8.65, stair_return_progress), 0.08, 42.05), -PI * 0.5)
 		"swing":
-			var swing := sin(_activity_elapsed * 2.45)
-			var seat_height := 1.17 + 0.2 * (1.0 - cos(_activity_elapsed * 2.45))
-			var seat_depth := 39.0 + swing * 0.68
-			_move_activity_character(Vector3(-8.0, seat_height, seat_depth), swing * 0.18)
+			var swing_phase := maxf(0.0, _activity_elapsed - 0.55)
+			var swing_angle := sin(swing_phase * 2.2) * 0.34
+			var chain_length := 3.2
+			var seat_height := 4.48 - chain_length * cos(swing_angle) - 0.11
+			var seat_depth := 39.0 + sin(swing_angle) * chain_length
+			_activity_stage = "swing_mount" if _activity_elapsed < 0.55 else "swing_pump"
+			_move_activity_character(Vector3(-8.0, seat_height + 0.08 - PLAYER_SEATED_PELVIS_HEIGHT, seat_depth), 0.0, swing_angle * 0.5)
 			if _active_swing_seat != null:
-				_active_swing_seat.position = Vector3(-8.0, seat_height - 0.1, seat_depth)
-				_active_swing_seat.rotation.x = swing * 0.14
+				_active_swing_seat.position = Vector3(-8.0, seat_height, seat_depth)
+				_active_swing_seat.rotation.x = swing_angle
 			if _active_swing_chain_a != null:
-				_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, seat_height - 0.05, seat_depth - 0.22))
+				_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, seat_height + 0.11, seat_depth - 0.22))
 			if _active_swing_chain_b != null:
-				_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, seat_height - 0.05, seat_depth + 0.22))
+				_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, seat_height + 0.11, seat_depth + 0.22))
 		"climber":
 			var climbing_phase := fposmod(_activity_elapsed, 5.4) / 5.4
 			var height_ratio := 1.0 - absf(climbing_phase * 2.0 - 1.0)
-			_move_activity_character(Vector3(0.0, 0.12 + height_ratio * 2.05, 44.2), 0.08)
+			_activity_stage = "climber_climb"
+			_move_activity_character(Vector3(0.0, 0.12 + height_ratio * 2.05, 44.2), 0.0, 0.08)
 		"seesaw":
 			var tilt := sin(_activity_elapsed * 1.9) * 0.27
+			_activity_stage = "seesaw_sit"
 			if _active_seesaw_board != null:
 				_active_seesaw_board.rotation.z = tilt
 			for side_index in range(2):
 				var side := -1.0 if side_index == 0 else 1.0
 				var end_x := side * 2.0 * cos(tilt)
-				var end_y := 0.94 + side * 2.0 * sin(tilt)
+				var end_y := 0.94 + side * 2.0 * sin(tilt) + 0.14
 				if side_index < _active_seesaw_seats.size():
 					_active_seesaw_seats[side_index].position = Vector3(end_x, end_y + 0.14, 33.8)
 					_active_seesaw_seats[side_index].rotation.z = tilt
 					if side_index < _active_seesaw_handles.size():
 						_active_seesaw_handles[side_index].position = Vector3(end_x, end_y + 0.4, 33.8)
 						_active_seesaw_handles[side_index].rotation.z = tilt
-				_move_activity_character(Vector3(1.45 * cos(tilt), 1.16 + 1.45 * sin(tilt), 33.8), tilt)
+			var seated_surface_y := 0.94 + 2.0 * sin(tilt) + 0.20
+			_move_activity_character(Vector3(1.45 * cos(tilt), seated_surface_y - PLAYER_SEATED_PELVIS_HEIGHT, 33.8), 0.0, tilt)
 	if _player != null:
-		_player.call("set_activity_pose", _active_activity, _activity_elapsed)
+		_player.call("set_activity_pose", _activity_stage, _activity_elapsed)
 
 func _set_beam_visual(mesh_instance: MeshInstance3D, start: Vector3, finish: Vector3) -> void:
 	if mesh_instance == null:
@@ -1785,8 +1843,8 @@ func _build_character_selection(overlay: Control) -> void:
 	content.add_child(instruction)
 	_character_name_input = LineEdit.new()
 	_character_name_input.name = "CharacterNameInput"
-	_character_name_input.placeholder_text = "Digite seu nome"
-	_character_name_input.max_length = 20
+	_character_name_input.placeholder_text = "Ex.: Mateus_Tavares"
+	_character_name_input.max_length = 32
 	_character_name_input.custom_minimum_size = Vector2(0.0, 46.0)
 	_character_name_input.add_theme_stylebox_override("normal", _panel_style(Color(0.07, 0.13, 0.14, 1.0)))
 	_character_name_input.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90))
@@ -1854,14 +1912,21 @@ func _make_gender_button(label: String, gender_value: String, group: ButtonGroup
 	button.add_theme_color_override("font_color", Color(0.95, 0.94, 0.87))
 	return button
 
+func _is_valid_character_name(value: String) -> bool:
+	var name_pattern := RegEx.new()
+	if name_pattern.compile("^[A-Za-zÀ-ÖØ-öø-ÿ]{2,}_[A-Za-zÀ-ÖØ-öø-ÿ]{2,}$") != OK:
+		return false
+	return name_pattern.search(value) != null
+
 func _start_game_from_selection() -> void:
 	if _game_started or _player == null:
 		return
-	var chosen_name := _character_name_input.text.strip_edges()
-	if chosen_name.is_empty():
-		_selection_feedback.text = "Digite seu nome para continuar."
+	var chosen_name := _character_name_input.text
+	if not _is_valid_character_name(chosen_name):
+		_selection_feedback.text = "Use Primeiro_Segundo, sem espaços. Ex.: Mateus_Tavares."
 		_character_name_input.grab_focus()
 		return
+	_selection_feedback.text = ""
 	_selected_gender = "Feminino" if _gender_female_button.button_pressed else "Masculino"
 	_player.call("set_character_profile", chosen_name, _selected_gender)
 	_player.call("set_interaction_locked", false)

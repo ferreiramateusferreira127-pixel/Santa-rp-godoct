@@ -18,6 +18,10 @@ func run_tests() -> void:
 	name_input.text = "Teste"
 	start_button.pressed.emit()
 	await physics_frame
+	_check(selection.visible and not bool(lobby.get("_game_started")), "nome de apenas uma palavra não inicia a partida")
+	name_input.text = "Teste_Santa"
+	start_button.pressed.emit()
+	await physics_frame
 	var player: CharacterBody3D = lobby.get_node("Player")
 	var avatar: Node3D = player.get_node("AvatarVisuals")
 	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -31,7 +35,7 @@ func run_tests() -> void:
 	_check(avatar.scale.is_equal_approx(Vector3.ONE * 1.72), "escala do avatar acompanha a cápsula de colisão")
 	_check(animation_player != null and animation_player.has_animation("walk"), "avatar contém animação de caminhada")
 	var male_skin := avatar.get_node_or_null("ProfileSkin") as Node3D
-	_check(male_skin != null and male_skin.get_node_or_null("MasculineJacket") is MeshInstance3D and (player.get_node("CharacterName") as Label3D).text == "Teste", "seleção masculina aplica roupa e nome escolhido")
+	_check(male_skin != null and bool(male_skin.get_meta("uses_base_avatar_outfit", false)) and male_skin.get_child_count() == 0 and (player.get_node("CharacterName") as Label3D).text == "Teste_Santa", "seleção masculina preserva o avatar texturizado original sem peças sobrepostas")
 	if animation_player != null and animation_player.has_animation("walk"):
 		var walk: Animation = animation_player.get_animation("walk")
 		_check(walk.loop_mode == Animation.LOOP_LINEAR, "caminhada configurada para repetição contínua")

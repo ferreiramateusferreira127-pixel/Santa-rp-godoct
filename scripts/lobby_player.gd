@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 const AVATAR_SCENE: PackedScene = preload("res://assets/modelos/avatar_santa_rp_animated.glb")
 const AVATAR_SCALE := 1.72
-const AVATAR_FACING_YAW := PI * 0.5
+const AVATAR_FACING_YAW := -PI * 0.5
 const AVATAR_IDLE_POSE_TIME := 1.18
 const WALK_ANIMATION_BASE_SPEED := 2.2
 
@@ -81,6 +81,7 @@ func set_interaction_locked(locked: bool) -> void:
 
 func set_activity_animation(active: bool) -> void:
 	if active:
+		_activity_pose_name = ""
 		if _avatar_animation != null:
 			_avatar_animation.stop()
 		if _avatar_skeleton != null:
@@ -91,9 +92,7 @@ func set_activity_animation(active: bool) -> void:
 		_update_avatar_animation()
 
 func set_activity_pose(activity_name: String, phase: float) -> void:
-	if _activity_pose_name != activity_name:
-		_activity_pose_name = activity_name
-		_capture_idle_bone_pose()
+	_activity_pose_name = activity_name
 	_apply_activity_pose(phase)
 
 func set_character_profile(character_name: String, gender: String) -> void:
@@ -107,9 +106,14 @@ func set_character_profile(character_name: String, gender: String) -> void:
 		return
 	var old_skin := avatar.get_node_or_null("ProfileSkin")
 	if old_skin != null:
-		old_skin.queue_free()
+		old_skin.free()
+	if _avatar_skeleton != null:
+		for child in _avatar_skeleton.get_children():
+			if child is BoneAttachment3D and child.name.begins_with("ProfileSkin_"):
+				child.free()
 	var skin := Node3D.new()
 	skin.name = "ProfileSkin"
+	skin.set_meta("profile_gender", _profile_gender)
 	avatar.add_child(skin)
 	if _profile_gender == "Feminino":
 		_add_feminine_skin(skin)
@@ -117,42 +121,26 @@ func set_character_profile(character_name: String, gender: String) -> void:
 		_add_masculine_skin(skin)
 
 func _add_feminine_skin(parent: Node3D) -> void:
-	var hair_material := _appearance_material(Color(0.16, 0.075, 0.045), 0.78)
-	var blouse_material := _appearance_material(Color(0.64, 0.24, 0.32), 0.82)
-	var skirt_material := _appearance_material(Color(0.10, 0.34, 0.34), 0.88)
+	var hair_material := _appearance_material(Color(0.13, 0.065, 0.035), 0.92)
+	var skirt_material := _appearance_material(Color(0.12, 0.20, 0.31), 0.94)
 	var hair_cap := SphereMesh.new()
-	hair_cap.radius = 0.145
-	hair_cap.height = 0.29
-	_add_appearance_mesh(parent, "LongHairCap", hair_cap, hair_material, Vector3(0.0, 0.86, 0.0), Vector3(1.0, 1.0, 1.05))
-	for side in [-1.0, 1.0]:
-		var lock := CapsuleMesh.new()
-		lock.radius = 0.05
-		lock.height = 0.35
-		lock.radial_segments = 10
-		_add_appearance_mesh(parent, "LongHairLock_%d" % int(side), lock, hair_material, Vector3(0.0, 0.70, side * 0.105), Vector3.ONE)
-	var blouse := CapsuleMesh.new()
-	blouse.radius = 0.17
-	blouse.height = 0.42
-	blouse.radial_segments = 12
-	_add_appearance_mesh(parent, "FeminineBlouse", blouse, blouse_material, Vector3(0.0, 0.61, 0.0), Vector3(0.75, 1.0, 1.08))
+	hair_cap.radius = 0.062
+	hair_cap.height = 0.11
+	_add_profile_mesh_to_bone("LongHairCap", "Head", hair_cap, hair_material, Vector3(0.0, 0.96, 0.0), Vector3(0.95, 1.0, 0.95))
+	var ponytail := CapsuleMesh.new()
+	ponytail.radius = 0.02
+	ponytail.height = 0.17
+	ponytail.radial_segments = 10
+	_add_profile_mesh_to_bone("LongHairBack", "Head", ponytail, hair_material, Vector3(-0.14, 0.90, 0.0), Vector3.ONE)
 	var skirt := CylinderMesh.new()
-	skirt.top_radius = 0.14
-	skirt.bottom_radius = 0.23
-	skirt.height = 0.34
+	skirt.top_radius = 0.095
+	skirt.bottom_radius = 0.16
+	skirt.height = 0.30
 	skirt.radial_segments = 16
-	_add_appearance_mesh(parent, "FeminineSkirt", skirt, skirt_material, Vector3(0.0, 0.39, 0.0), Vector3(0.8, 1.0, 1.0))
+	_add_profile_mesh_to_bone("FeminineSkirt", "Pelvis", skirt, skirt_material, Vector3(0.0, 0.40, 0.0), Vector3(0.96, 1.0, 0.96))
 
 func _add_masculine_skin(parent: Node3D) -> void:
-	var jacket_material := _appearance_material(Color(0.10, 0.20, 0.34), 0.82)
-	var shirt_material := _appearance_material(Color(0.82, 0.82, 0.76), 0.9)
-	var jacket := CapsuleMesh.new()
-	jacket.radius = 0.17
-	jacket.height = 0.44
-	jacket.radial_segments = 12
-	_add_appearance_mesh(parent, "MasculineJacket", jacket, jacket_material, Vector3(0.0, 0.61, 0.0), Vector3(0.75, 1.0, 1.08))
-	var shirt := BoxMesh.new()
-	shirt.size = Vector3(0.035, 0.27, 0.055)
-	_add_appearance_mesh(parent, "MasculineShirt", shirt, shirt_material, Vector3(0.13, 0.61, 0.0), Vector3.ONE)
+	parent.set_meta("uses_base_avatar_outfit", true)
 
 func _appearance_material(color: Color, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -160,15 +148,24 @@ func _appearance_material(color: Color, roughness: float) -> StandardMaterial3D:
 	material.roughness = roughness
 	return material
 
-func _add_appearance_mesh(parent: Node3D, node_name: String, mesh: Mesh, material: Material, at: Vector3, mesh_scale: Vector3) -> MeshInstance3D:
+func _add_profile_mesh_to_bone(node_name: String, bone_name: String, mesh: Mesh, material: Material, at: Vector3, mesh_scale: Vector3) -> MeshInstance3D:
+	if _avatar_skeleton == null:
+		return null
 	var instance := MeshInstance3D.new()
 	instance.name = node_name
 	instance.mesh = mesh
 	instance.material_override = material
-	instance.position = at
-	instance.scale = mesh_scale
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(instance)
+	var bone_index := _avatar_skeleton.find_bone(bone_name)
+	if bone_index < 0:
+		return null
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "ProfileSkin_" + node_name
+	attachment.bone_name = bone_name
+	_avatar_skeleton.add_child(attachment)
+	attachment.add_child(instance)
+	var desired := Transform3D(Basis.IDENTITY.scaled(mesh_scale), at)
+	instance.transform = _avatar_skeleton.get_bone_global_rest(bone_index).affine_inverse() * desired
 	return instance
 
 func _capture_idle_bone_pose() -> void:
@@ -191,28 +188,42 @@ func _set_activity_bone_rotation(bone_name: String, euler_degrees: Vector3) -> v
 func _apply_activity_pose(phase: float) -> void:
 	if _avatar_skeleton == null or _activity_pose_name.is_empty():
 		return
+	for bone_index in range(_avatar_skeleton.get_bone_count()):
+		var bone_name := _avatar_skeleton.get_bone_name(bone_index)
+		if _idle_bone_pose_rotations.has(bone_name):
+			_avatar_skeleton.set_bone_pose_rotation(bone_index, _idle_bone_pose_rotations[bone_name])
 	var beat := sin(phase * TAU)
-	if _activity_pose_name == "swing" or _activity_pose_name == "seesaw" or (_activity_pose_name == "slide" and fposmod(phase, 8.0) > 2.5 and fposmod(phase, 8.0) < 5.2):
-		_set_activity_bone_rotation("L_Thigh", Vector3(0.0, 0.0, 78.0))
-		_set_activity_bone_rotation("R_Thigh", Vector3(0.0, 0.0, 78.0))
-		_set_activity_bone_rotation("L_Calf", Vector3(0.0, 0.0, -86.0))
-		_set_activity_bone_rotation("R_Calf", Vector3(0.0, 0.0, -86.0))
-		_set_activity_bone_rotation("L_Upperarm", Vector3(65.0, 0.0, 0.0))
-		_set_activity_bone_rotation("R_Upperarm", Vector3(-65.0, 0.0, 0.0))
-		_set_activity_bone_rotation("L_Forearm", Vector3(-38.0, 0.0, 0.0))
-		_set_activity_bone_rotation("R_Forearm", Vector3(38.0, 0.0, 0.0))
-		_set_activity_bone_rotation("Spine01", Vector3(0.0, 0.0, -6.0))
-	else:
-		var climb_sway := sin(phase * TAU * 1.8) * 12.0
-		_set_activity_bone_rotation("L_Thigh", Vector3(0.0, 0.0, climb_sway))
-		_set_activity_bone_rotation("R_Thigh", Vector3(0.0, 0.0, -climb_sway))
-		_set_activity_bone_rotation("L_Calf", Vector3(0.0, 0.0, maxf(0.0, climb_sway) * 1.4))
-		_set_activity_bone_rotation("R_Calf", Vector3(0.0, 0.0, maxf(0.0, -climb_sway) * 1.4))
-		_set_activity_bone_rotation("L_Upperarm", Vector3(62.0 + beat * 14.0, 0.0, 0.0))
-		_set_activity_bone_rotation("R_Upperarm", Vector3(-62.0 + beat * 14.0, 0.0, 0.0))
-		_set_activity_bone_rotation("L_Forearm", Vector3(-30.0, 0.0, 0.0))
-		_set_activity_bone_rotation("R_Forearm", Vector3(30.0, 0.0, 0.0))
-		_set_activity_bone_rotation("Spine01", Vector3(0.0, 0.0, -9.0 + beat * 3.0))
+	match _activity_pose_name:
+		"slide_climb", "climber_climb":
+			var step := sin(phase * TAU * 1.6)
+			_set_activity_bone_rotation("L_Thigh", Vector3(20.0 * step, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Thigh", Vector3(-20.0 * step, 0.0, 0.0))
+			_set_activity_bone_rotation("L_Calf", Vector3(maxf(0.0, -step) * 26.0, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Calf", Vector3(maxf(0.0, step) * 26.0, 0.0, 0.0))
+			_set_activity_bone_rotation("L_Upperarm", Vector3(0.0, 0.0, 48.0 + beat * 12.0))
+			_set_activity_bone_rotation("R_Upperarm", Vector3(0.0, 0.0, -48.0 + beat * 12.0))
+			_set_activity_bone_rotation("L_Forearm", Vector3(-22.0, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Forearm", Vector3(22.0, 0.0, 0.0))
+			_set_activity_bone_rotation("Spine01", Vector3(-5.0, 0.0, 0.0))
+		"slide_turn":
+			_set_activity_bone_rotation("L_Upperarm", Vector3(0.0, 0.0, 24.0))
+			_set_activity_bone_rotation("R_Upperarm", Vector3(0.0, 0.0, -24.0))
+		"slide_sit", "slide_descent", "swing_mount", "swing_pump", "seesaw_sit":
+			var pump := beat * 10.0 if _activity_pose_name == "swing_pump" else 0.0
+			_set_activity_bone_rotation("L_Thigh", Vector3(68.0 + pump, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Thigh", Vector3(68.0 + pump, 0.0, 0.0))
+			_set_activity_bone_rotation("L_Calf", Vector3(-72.0 - pump * 0.8, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Calf", Vector3(-72.0 - pump * 0.8, 0.0, 0.0))
+			_set_activity_bone_rotation("L_Upperarm", Vector3(0.0, 0.0, 34.0))
+			_set_activity_bone_rotation("R_Upperarm", Vector3(0.0, 0.0, -34.0))
+			_set_activity_bone_rotation("L_Forearm", Vector3(-44.0, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Forearm", Vector3(44.0, 0.0, 0.0))
+			_set_activity_bone_rotation("Spine01", Vector3(-7.0, 0.0, 0.0))
+		"slide_return":
+			_set_activity_bone_rotation("L_Thigh", Vector3(10.0 * beat, 0.0, 0.0))
+			_set_activity_bone_rotation("R_Thigh", Vector3(-10.0 * beat, 0.0, 0.0))
+			_set_activity_bone_rotation("L_Upperarm", Vector3(0.0, 0.0, 10.0))
+			_set_activity_bone_rotation("R_Upperarm", Vector3(0.0, 0.0, -10.0))
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:

@@ -33,11 +33,17 @@ func run_tests() -> void:
 		name_input.text = "Mateus"
 		female_option.button_pressed = true
 		lobby.call("_start_game_from_selection")
+		_check(selection.visible and not bool(lobby.get("_game_started")) and not String((lobby.get("_selection_feedback") as Label).text).is_empty(), "nome com apenas um segmento é recusado antes de JOGAR")
+		name_input.text = "Mateus_Tavares"
+		lobby.call("_start_game_from_selection")
 		await physics_frame
 	var female_skin := player.get_node_or_null("AvatarVisuals/ProfileSkin") as Node3D if player != null else null
+	var female_skeleton := player.get_node_or_null("AvatarVisuals/Armature/Skeleton3D") as Skeleton3D if player != null else null
+	var hair_attachment := female_skeleton.get_node_or_null("ProfileSkin_LongHairCap") as BoneAttachment3D if female_skeleton != null else null
+	var skirt_attachment := female_skeleton.get_node_or_null("ProfileSkin_FeminineSkirt") as BoneAttachment3D if female_skeleton != null else null
 	_check(selection != null and not selection.visible and joystick != null and joystick.visible and (lobby.get_node("HUD/Overlay/SprintButton") as Button).visible, "JOGAR libera o HUD e os controles de movimento")
-	_check(female_skin != null and female_skin.get_node_or_null("LongHairCap") is MeshInstance3D and female_skin.get_node_or_null("FeminineSkirt") is MeshInstance3D, "escolha feminina recebe cabelo longo e roupa feminina visivelmente distinta")
-	_check(player != null and String(player.get("_profile_name")) == "Mateus" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus", "nome e gênero selecionados são aplicados ao personagem")
+	_check(female_skin != null and hair_attachment != null and hair_attachment.get_node_or_null("LongHairCap") is MeshInstance3D and skirt_attachment != null and skirt_attachment.get_node_or_null("FeminineSkirt") is MeshInstance3D, "skin feminina usa peças menores presas ao rig do avatar")
+	_check(player != null and String(player.get("_profile_name")) == "Mateus_Tavares" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus_Tavares", "nome e gênero selecionados são aplicados ao personagem")
 	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
@@ -47,7 +53,11 @@ func run_tests() -> void:
 	_check(restaurant != null and store != null, "lanchonete e boutique carregadas")
 	_check(restaurant != null and restaurant.scale.is_equal_approx(Vector3.ONE), "BurgerPiz preservada na escala original")
 	_check(armory != null and market != null and pharmacy != null and workshop != null, "loja de armas, mercado, farmácia e oficina aparecem na cidade")
-	_check(fountain != null and fountain.get_node_or_null("BasinWater") is MeshInstance3D and fountain.find_children("OuterJet_*", "MeshInstance3D", true, false).size() == 8, "fonte da praça tem água animada e oito jatos")
+	var water_streams := fountain.find_children("FountainWaterfall_*", "Node3D", true, false) if fountain != null else []
+	var water_drops := fountain.find_children("FountainCascadeDrop_*", "MeshInstance3D", true, false) if fountain != null else []
+	var basin_wall := fountain.get_node_or_null("BasinWall") as MeshInstance3D if fountain != null else null
+	var basin_material := basin_wall.material_override as StandardMaterial3D if basin_wall != null else null
+	_check(fountain != null and fountain.get_node_or_null("BasinWater") is MeshInstance3D and fountain.find_children("OuterJet_*", "MeshInstance3D", true, false).size() == 8 and water_streams.size() == 8 and water_drops.size() == 48 and basin_material != null and basin_material.albedo_color.b > basin_material.albedo_color.r, "fonte fica azul e tem oito quedas de gotas animáveis sem tubos rígidos")
 	_check(lobby.get_node_or_null("AsphaltRoad") is MeshInstance3D and lobby.get_node_or_null("ExpandedPlazaPaving") is MeshInstance3D, "rua ampliada e praça expandida carregadas")
 	_check(playground != null and playground.position.x < -10.0 and playground.get_node_or_null("PlaygroundSafetySurface") is MeshInstance3D and playground.get_node_or_null("SlideRamp") is MeshInstance3D and playground.get_node_or_null("SwingSeat_-8") is MeshInstance3D and playground.get_node_or_null("SeesawBoard") is MeshInstance3D, "parque amplo no lado esquerdo inclui balanços, escorregador e gangorra")
 	var interaction_zones: Array = lobby.get("_playground_interaction_areas")
@@ -265,9 +275,16 @@ func run_tests() -> void:
 			await physics_frame
 		_check(player.global_position.distance_to(activity_start) > 0.12, "personagem sobe e desce no ciclo do escorregador")
 		var animation_player := player.get_node("AvatarVisuals").find_child("AnimationPlayer", true, false) as AnimationPlayer
-		_check(String(player.get("_activity_pose_name")) == "slide" and animation_player != null and not animation_player.is_playing(), "escorregador usa pose própria pausada, não o ciclo de caminhada")
+		_check(String(player.get("_activity_pose_name")).begins_with("slide_") and animation_player != null and not animation_player.is_playing(), "escorregador usa pose própria pausada, não o ciclo de caminhada")
 		var activity_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
 		_check(arm_index >= 0 and absf(neutral_arm_rotation.dot(activity_arm_rotation)) < 0.999, "pose do brinquedo modifica o rig corporal em vez de só mover a raiz")
+		lobby.set("_activity_elapsed", 3.6)
+		lobby.call("_update_playground_activity", 0.0)
+		_check(String(lobby.get("_activity_stage")) == "slide_sit", "ciclo do escorregador inclui a virada e a posição sentada")
+		var seated_position := player.global_position
+		lobby.set("_activity_elapsed", 4.5)
+		lobby.call("_update_playground_activity", 0.0)
+		_check(String(lobby.get("_activity_stage")) == "slide_descent" and player.global_position.z > seated_position.z + 0.2, "depois de sentar, o personagem desliza de frente pela rampa")
 		context_button.pressed.emit()
 		await physics_frame
 		_check(String(lobby.get("_active_activity")).is_empty() and not (player.get_node("BodyCollision") as CollisionShape3D).disabled and not bool(player.get("_interaction_locked")), "SAIR restaura colisão e movimento do jogador")
@@ -280,7 +297,8 @@ func run_tests() -> void:
 		player.global_position = zone.global_position + Vector3(0.0, 0.08, 1.6)
 		lobby.call("_start_playground_activity", zone)
 		var position_before_cycle := player.global_position
-		for _frame in range(12):
+		var activity_frames := 72 if activity_id == "swing" else 12
+		for _frame in range(activity_frames):
 			await physics_frame
 		_check(String(lobby.get("_active_activity")) == activity_id and player.global_position.distance_to(position_before_cycle) > 0.025, activity_id + " tem ciclo de animação contínuo")
 		lobby.call("_stop_playground_activity")
