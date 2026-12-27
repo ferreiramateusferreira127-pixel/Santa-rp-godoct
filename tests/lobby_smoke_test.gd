@@ -14,10 +14,12 @@ func run_tests() -> void:
 
 	var player := lobby.get_node_or_null("Player") as CharacterBody3D
 	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
-	var camera := lobby.get_node_or_null("Player/CameraPivot/PlayerCamera") as Camera3D
+	var camera := lobby.get_node_or_null("Player/CameraPivot/CameraArm/PlayerCamera") as Camera3D
 	var restaurant := lobby.get_node_or_null("BurgerPizRestaurant") as Node3D
 	var store := lobby.get_node_or_null("ZelezaresStore") as Node3D
 	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
+	_check(lobby.get_node_or_null("Player/AvatarVisuals/Torso/Shirt") is MeshInstance3D, "avatar humanoide visível")
+	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
 	_check(restaurant != null and store != null, "lanchonete e loja carregadas")
 	_check(lobby.get_node_or_null("RestaurantCollision") != null and lobby.get_node_or_null("StorefrontCollision") != null, "colisão trimesh das lojas gerada")

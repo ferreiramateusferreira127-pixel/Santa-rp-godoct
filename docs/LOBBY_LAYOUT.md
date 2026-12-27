@@ -2,7 +2,7 @@
 
 ## Escopo
 
-O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua, com dois comércios que agora podem ser visitados por dentro. Fora do escopo: mapa de mundo aberto, veículos, personagem visual, contas e multiplayer/servidor.
+O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua, com dois comércios que agora podem ser visitados por dentro. Inclui avatar humanoide jogável e câmera em terceira pessoa. Fora do escopo: mapa de mundo aberto, veículos, contas e multiplayer/servidor.
 
 ## Composição e coordenadas
 
@@ -10,7 +10,7 @@ A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.
 
 | Elemento | Posição/uso atual |
 |---|---|
-| Jogador | Spawn em (0, 0,08, 10), olhando para as lojas; câmera em primeira pessoa |
+| Jogador | Avatar humanoide casual em (0, 0,08, 10), olhando para as lojas; câmera em terceira pessoa com braço de proteção contra paredes |
 | Lanchonete BurgerPiz | Raiz em (−21, 0, −38,44), sem rotação: placa e vitrine voltadas para a rua, frente rente à calçada (Z ≈ −13) |
 | Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
 | Loja Zelezares | Raiz em (21, 0, −11,225), escala X 1,75/Z 1,7: salão maior, com piso de 13 × 6 m e teto/luz ajustados |
@@ -25,7 +25,7 @@ Cada loja tem colisão estática gerada a partir dos próprios triângulos visí
 
 ## Controles
 
-No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda permite avanço, recuo e movimento lateral com indicadores nas quatro direções; arrastar a metade direita olha e o botão `CORRER` com ícone de corrida ativa o sprint. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
+No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda permite avanço, recuo e movimento lateral com indicadores nas quatro direções; arrastar a metade direita gira o personagem e a câmera, enquanto o botão `CORRER` com ícone ativa o sprint. O avatar move braços e pernas ao caminhar. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
 
 ## Direção visual, animação e otimização
 
@@ -39,10 +39,10 @@ Testado em Godot 4.7.2 (projeto declara 4.3), headless e sob Xvfb/Mesa. Para rep
 godot --headless --path . --script res://tests/lobby_smoke_test.gd
 ```
 
-`tests/lobby_smoke_test.gd` verifica carregamento de jogador, câmera, joystick, botão CORRER, escala/piso da loja, lojas e colisões; WASD, joystick e sprint; fachadas bloqueando fora das portas; entrada e movimentação para dentro de ambos os comércios; piso interno estável; composição, apoio dos pés e colisão dos bancos; postes verticais. Eventos simulados de toque confirmaram joystick, arraste, liberação, olhar e botão CORRER. Captura em [`lobby_preview.png`](lobby_preview.png).
+`tests/lobby_smoke_test.gd` verifica carregamento do avatar, câmera de terceira pessoa, joystick, botão CORRER, escala/piso da loja, lojas e colisões; WASD, joystick e sprint; fachadas bloqueando fora das portas; entrada e movimentação para dentro de ambos os comércios; piso interno estável; composição, apoio dos pés e colisão dos bancos; postes verticais. `tests/lobby_touch_test.gd` cobre joystick e controles de toque; `tests/lobby_character_test.gd` valida cabeça, corpo, membros, colisão e câmera do avatar. Captura em [`lobby_preview.png`](lobby_preview.png).
 
 **Não houve teste em aparelho Android nem perfil de FPS/memória.** A colisão trimesh da loja (~138 mil triângulos) e a densidade do BurgerPiz devem ser medidas em hardware-alvo.
 
 ## Pendências para próximos marcos
 
-Completar a quadra com mais edifícios verificados; polir interiores (portas com animação, luzes de vitrine); validar em aparelho; medir FPS/memória em Android; acrescentar avatar e animações; e só então iniciar RP em mundo aberto e rede. Créditos em [`ASSET_CREDITS.md`](ASSET_CREDITS.md).
+Completar a quadra com mais edifícios verificados; polir interiores (portas com animação, luzes de vitrine); validar em aparelho; medir FPS/memória em Android; expandir a personalização do avatar e as animações; e só então iniciar RP em mundo aberto e rede. Créditos em [`ASSET_CREDITS.md`](ASSET_CREDITS.md).

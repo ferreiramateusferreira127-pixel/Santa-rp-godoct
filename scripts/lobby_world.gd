@@ -426,16 +426,22 @@ func _build_player() -> void:
 
 	var camera_pivot := Node3D.new()
 	camera_pivot.name = "CameraPivot"
-	camera_pivot.position = Vector3(0.0, 1.58, 0.0)
-	camera_pivot.rotation.x = deg_to_rad(-2.5)
+	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
+	camera_pivot.rotation.x = deg_to_rad(-8.0)
 	_player.add_child(camera_pivot)
+	var camera_arm := SpringArm3D.new()
+	camera_arm.name = "CameraArm"
+	camera_arm.spring_length = 4.2
+	camera_arm.margin = 0.2
+	camera_arm.collision_mask = 1
+	camera_pivot.add_child(camera_arm)
 	var camera := Camera3D.new()
 	camera.name = "PlayerCamera"
 	camera.current = true
 	camera.fov = 76.0
 	camera.near = 0.08
 	camera.far = 170.0
-	camera_pivot.add_child(camera)
+	camera_arm.add_child(camera)
 	add_child(_player)
 
 func _build_hud() -> void:
