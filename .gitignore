@@ -1,0 +1,9 @@
+# Godot editor/import cache
+/.godot/
+
+# Godot may extract embedded GLB textures beside their source model.
+# Keep authored textures in assets/texturas/ instead of this generated pattern.
+/assets/modelos/*_[0-9]*.png
+/assets/modelos/*_[0-9]*.jpg
+/assets/modelos/*_[0-9]*.png.import
+/assets/modelos/*_[0-9]*.jpg.import

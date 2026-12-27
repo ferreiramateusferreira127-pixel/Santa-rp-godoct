@@ -1,46 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=2 format=3]
 
-[ext_resource type="PackedScene" path="res://assets/modelos/lanchonete_burgerpiz.glb" id="1_burger"]
-[ext_resource type="PackedScene" path="res://assets/modelos/fachada_comercial.glb" id="2_store"]
-[ext_resource type="PackedScene" path="res://assets/modelos/stylized_park_fountain_environment.glb" id="3_fountain"]
+[ext_resource type="Script" path="res://scripts/lobby_world.gd" id="1_lobby"]
 
 [node name="SantaRP" type="Node3D"]
-
-[node name="Mapa" type="Node3D" parent="."]
-
-[node name="Terreno" type="Node3D" parent="Mapa"]
-
-[node name="Ruas" type="Node3D" parent="Mapa"]
-
-[node name="Calcadas" type="Node3D" parent="Mapa"]
-
-[node name="PracaPrincipal" type="Node3D" parent="Mapa"]
-
-[node name="Fonte_StylizedPark" parent="Mapa/PracaPrincipal" instance=ExtResource("3_fountain")]
-position = Vector3(0, 0, 18)
-
-[node name="Construcoes" type="Node3D" parent="Mapa"]
-
-[node name="Lojas" type="Node3D" parent="Mapa/Construcoes"]
-
-[node name="Lanchonete_BurgerPiz" parent="Mapa/Construcoes/Lojas" instance=ExtResource("1_burger")]
-position = Vector3(-14, 0, -12)
-
-[node name="Fachada_Comercial" parent="Mapa/Construcoes/Lojas" instance=ExtResource("2_store")]
-position = Vector3(14, 0, -12)
-
-[node name="Casas" type="Node3D" parent="Mapa/Construcoes"]
-
-[node name="Predios" type="Node3D" parent="Mapa/Construcoes"]
-
-[node name="Vegetacao" type="Node3D" parent="Mapa"]
-
-[node name="PostesEIluminacao" type="Node3D" parent="Mapa"]
-
-[node name="MobiliarioUrbano" type="Node3D" parent="Mapa"]
-
-[node name="PontosDeSpawn" type="Node3D" parent="Mapa"]
-
-[node name="Jogador" type="Node3D" parent="."]
-
-[node name="Sistemas" type="Node" parent="."]
+script = ExtResource("1_lobby")
