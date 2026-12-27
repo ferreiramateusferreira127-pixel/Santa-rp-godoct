@@ -1,0 +1,123 @@
+extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("run_tests")
+
+func run_tests() -> void:
+	var packed: PackedScene = load("res://scenes/main.tscn")
+	var lobby: Node = packed.instantiate()
+	root.add_child(lobby)
+	for _frame in range(4):
+		await physics_frame
+
+	var player := lobby.get_node_or_null("Player") as CharacterBody3D
+	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
+	var camera := lobby.get_node_or_null("Player/CameraPivot/PlayerCamera") as Camera3D
+	var restaurant := lobby.get_node_or_null("BurgerPizRestaurant") as Node3D
+	var store := lobby.get_node_or_null("ZelezaresStore") as Node3D
+	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
+	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
+	_check(restaurant != null and store != null, "lanchonete e loja carregadas")
+	_check(lobby.get_node_or_null("RestaurantCollision") != null and lobby.get_node_or_null("StorefrontCollision") != null, "colisão trimesh das lojas gerada")
+	_check(lobby.get_node_or_null("RestaurantInteriorLight") != null and lobby.get_node_or_null("StoreInteriorLight") != null, "iluminação interna presente")
+	if player == null:
+		lobby.queue_free()
+		await process_frame
+		quit(1)
+		return
+
+	var source_meshes := restaurant.find_children("*", "MeshInstance3D", true, false)
+	var visible_meshes := 0
+	for item in source_meshes:
+		if (item as MeshInstance3D).visible:
+			visible_meshes += 1
+	_check(visible_meshes > 0 and visible_meshes < source_meshes.size(), "restaurante filtrado (%d/%d visíveis)" % [visible_meshes, source_meshes.size()])
+
+	# Movimento básico a partir do spawn.
+	var start_z := player.global_position.z
+	Input.action_press("move_forward")
+	for _frame in range(18):
+		await physics_frame
+	Input.action_release("move_forward")
+	var walk := start_z - player.global_position.z
+	_check(walk > 0.45, "WASD move o jogador (%.2f m)" % walk)
+	var start_x := player.global_position.x
+	joystick.set("value", Vector2(1.0, 0.0))
+	for _frame in range(18):
+		await physics_frame
+	joystick.set("value", Vector2.ZERO)
+	_check(player.global_position.x - start_x > 0.45, "joystick move o jogador")
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for _frame in range(18):
+		await physics_frame
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	_check(start_z - player.global_position.z > walk * 1.12, "sprint mais rápido que caminhada")
+
+	# Fachada da lanchonete bloqueia fora da porta.
+	var wall_z := await _walk_north(player, Vector3(-24.5, 0.08, -9.5), 40)
+	_check(wall_z > -13.2, "fachada da lanchonete bloqueia fora da porta (z=%.2f)" % wall_z)
+	var door_z := await _walk_north(player, Vector3(-19.5, 0.08, -9.5), 100)
+	_check(door_z < -15.5, "jogador entra na lanchonete pela porta (z=%.2f)" % door_z)
+	# Dentro, a parede lateral continua sólida.
+	player.global_position = Vector3(-19.5, 0.08, -30.0)
+	player.velocity = Vector3.ZERO
+	for _frame in range(4):
+		await physics_frame
+	var inside_y := player.global_position.y
+	player.rotation.y = -PI * 0.5
+	Input.action_press("move_forward")
+	for _frame in range(400):
+		await physics_frame
+	Input.action_release("move_forward")
+	_check(player.global_position.z > -42.9, "mobiliário/parede interna bloqueia o avanço (z=%.2f)" % player.global_position.z)
+	_check(absf(inside_y - player.global_position.y) < 0.2, "piso interno da lanchonete estável (y=%.2f)" % player.global_position.y)
+
+	# Loja de roupas.
+	var store_wall := await _walk_north(player, Vector3(19.0, 0.08, -9.3), 40)
+	_check(store_wall > -11.3, "vitrine da loja bloqueia fora da porta (z=%.2f)" % store_wall)
+	var store_door := await _walk_north(player, Vector3(23.1, 0.08, -9.3), 60)
+	_check(store_door < -12.2, "jogador entra na loja pela porta (z=%.2f)" % store_door)
+
+	# Banco: parado antes do assento, alinhado ao chão.
+	var bench_z := await _walk_north(player, Vector3(-8.0, 0.08, 12.6), 60)
+	_check(bench_z > 10.85 and bench_z < 11.6, "banco bloqueia e não é atravessado (z=%.2f)" % bench_z)
+	var bench := lobby.get_node_or_null("PlazaBenchWest") as Node3D
+	var bench_body := lobby.get_node_or_null("PlazaBenchWestCollision") as Node3D
+	if bench != null and bench_body != null:
+		_check(absf(bench.global_position.x + 8.0) < 0.2 and absf(bench.global_position.z - 10.5) < 0.2, "banco centralizado na posição prevista")
+
+	# Postes verticais e sem rotação inclinada.
+	var upright := true
+	for lamp in lobby.find_children("Streetlight_*", "Node3D", false, false):
+		var basis := (lamp as Node3D).global_transform.basis
+		if absf(basis.y.dot(Vector3.UP) - 1.0) > 0.001:
+			upright = false
+	_check(upright, "postes retos (sem inclinação)")
+
+	print("LOBBY_SMOKE_RESULT failures=%d visible_restaurant_meshes=%d/%d" % [failures, visible_meshes, source_meshes.size()])
+	lobby.queue_free()
+	await process_frame
+	quit(1 if failures > 0 else 0)
+
+func _walk_north(player: CharacterBody3D, at: Vector3, frames: int, yaw: float = 0.0) -> float:
+	player.global_position = at
+	player.rotation.y = yaw
+	player.velocity = Vector3.ZERO
+	for _frame in range(3):
+		await physics_frame
+	Input.action_press("move_forward")
+	for _frame in range(frames):
+		await physics_frame
+	Input.action_release("move_forward")
+	return player.global_position.z
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		print("PASS: ", message)
+	else:
+		failures += 1
+		print("FAIL: ", message)

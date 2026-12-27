@@ -2,6 +2,7 @@ extends Node3D
 
 const PLAYER_SCRIPT: Script = preload("res://scripts/lobby_player.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_joystick.gd")
+const SWAY_SCRIPT: Script = preload("res://scripts/tree_sway.gd")
 const FOLIAGE_SHADER: Shader = preload("res://assets/shaders/foliage_cutout.gdshader")
 
 const STOREFRONT_SCENE: PackedScene = preload("res://assets/modelos/fachada_comercial.glb")
@@ -20,6 +21,14 @@ const FOLIAGE_ALPHA: Texture2D = preload("res://assets/texturas/jacaranda_tree_l
 const WORLD_SIZE := 120.0
 const STREET_CENTER_Z := -5.0
 const STREET_WIDTH := 9.0
+const NORTH_SIDEWALK_Z := -11.0
+const NORTH_SIDEWALK_DEPTH := 3.0
+
+# Fachadas ficam rente à calçada norte; interiores ficam ao norte da fachada.
+const RESTAURANT_ORIGIN := Vector3(-21.0, 0.0, -38.44)
+const STORE_ORIGIN := Vector3(21.0, 0.0, -11.225)
+const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
+const STORE_DOORWAY := AABB(Vector3(22.0, 0.04, -13.3), Vector3(1.95, 2.45, 2.5))
 
 var _asphalt_material: StandardMaterial3D
 var _concrete_material: StandardMaterial3D
@@ -38,7 +47,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_ground_and_street()
 	_build_plaza_details()
-	_place_existing_buildings()
+	_place_shops()
 	_build_urban_furniture()
 	_build_jacarandas()
 	_build_hud()
@@ -114,8 +123,15 @@ func _build_ground_and_street() -> void:
 	_add_plane("CityGround", Vector3(0.0, -0.015, 0.0), Vector2(WORLD_SIZE, WORLD_SIZE), _concrete_material)
 
 	_add_plane("AsphaltRoad", Vector3(0.0, 0.012, STREET_CENTER_Z), Vector2(WORLD_SIZE, STREET_WIDTH), _asphalt_material)
-	_add_plane("NorthSidewalk", Vector3(0.0, 0.025, STREET_CENTER_Z - STREET_WIDTH * 0.5 - 1.5), Vector2(WORLD_SIZE, 2.5), _concrete_material)
+	_add_plane("NorthSidewalk", Vector3(0.0, 0.025, NORTH_SIDEWALK_Z), Vector2(WORLD_SIZE, NORTH_SIDEWALK_DEPTH), _concrete_material)
 	_add_plane("SouthSidewalk", Vector3(0.0, 0.025, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 1.5), Vector2(WORLD_SIZE, 2.5), _concrete_material)
+	_add_plane("RestaurantParking", Vector3(-18.0, 0.012, -49.0), Vector2(26.0, 11.0), _asphalt_material)
+	for index in range(0, 7):
+		_add_box("ParkingStripe_%02d" % index, Vector3(-29.0 + float(index) * 3.2, 0.03, -46.5), Vector3(0.1, 0.02, 4.6), _white_marking_material, false)
+	for x in [-58.5, 58.5]:
+		_add_box("WorldBoundary_%d" % int(x), Vector3(x, 2.0, 0.0), Vector3(0.5, 4.0, WORLD_SIZE), null, true, false)
+	for z in [-58.5, 58.5]:
+		_add_box("WorldBoundaryZ_%d" % int(z), Vector3(0.0, 2.0, z), Vector3(WORLD_SIZE, 4.0, 0.5), null, true, false)
 	_add_box("NorthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z - STREET_WIDTH * 0.5 - 2.75), Vector3(WORLD_SIZE, 0.24, 0.28), _curb_material, false)
 	_add_box("SouthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 2.75), Vector3(WORLD_SIZE, 0.24, 0.28), _curb_material, false)
 
@@ -150,22 +166,27 @@ func _build_plaza_details() -> void:
 		_add_box("CrosswalkBollard_%d" % int(x), Vector3(x, 0.52, 1.6), Vector3(0.22, 1.04, 0.22), _metal_material, true, true)
 		_add_box("BollardReflector_%d" % int(x), Vector3(x, 0.75, 1.6), Vector3(0.225, 0.16, 0.225), _yellow_marking_material, false)
 
-func _place_existing_buildings() -> void:
+func _place_shops() -> void:
 	var restaurant := RESTAURANT_SCENE.instantiate() as Node3D
 	restaurant.name = "BurgerPizRestaurant"
-	restaurant.position = Vector3(-18.0, 0.0, -32.0)
+	restaurant.position = RESTAURANT_ORIGIN
 	add_child(restaurant)
 	var visible_meshes := _trim_burgerpiz_to_restaurant(restaurant)
-	print("BurgerPiz lobby filter: %d MeshInstances kept out of 770 source meshes." % visible_meshes)
+	var restaurant_tris := _add_trimesh_collision(restaurant, RESTAURANT_DOORWAY, "RestaurantCollision")
 
 	var storefront := STOREFRONT_SCENE.instantiate() as Node3D
-	storefront.name = "CentroStorefront"
-	storefront.position = Vector3(21.0, -0.2, -18.0)
+	storefront.name = "ZelezaresStore"
+	storefront.position = STORE_ORIGIN
 	add_child(storefront)
+	for item in storefront.find_children("*", "MeshInstance3D", true, false):
+		(item as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var store_tris := _add_trimesh_collision(storefront, STORE_DOORWAY, "StorefrontCollision")
+	_add_box("StoreFloor", Vector3(21.0, 0.008, -13.1), Vector3(7.4, 0.016, 3.6), _concrete_material, false)
+	_add_box("StoreCeiling", Vector3(21.0, 3.18, -13.1), Vector3(7.4, 0.12, 3.8), _solid_material(Color(0.82, 0.8, 0.76), 0.9), false)
 
-	# Simple invisible blockers keep the player outside imported building shells.
-	_add_box("RestaurantCollision", Vector3(-18.0, 1.3, -21.0), Vector3(25.0, 2.6, 29.0), null, true, true)
-	_add_box("StorefrontCollision", Vector3(21.0, 2.0, -18.0), Vector3(7.0, 4.0, 3.5), null, true, true)
+	_add_interior_light("RestaurantInteriorLight", Vector3(-18.0, 3.4, -27.0), 24.0)
+	_add_interior_light("StoreInteriorLight", Vector3(21.5, 2.9, -13.0), 7.0)
+	print("Shop filter: BurgerPiz %d MeshInstances kept out of 770; collision tris restaurant=%d store=%d" % [visible_meshes, restaurant_tris, store_tris])
 
 func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 	var kept := 0
@@ -176,8 +197,9 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 			continue
 		var model_local_center: Vector3 = model_root.to_local(mesh_instance.global_transform * mesh_instance.mesh.get_aabb().get_center())
 		var lower_name := mesh_instance.name.to_lower()
-		var in_building_block := model_local_center.x >= -17.0 and model_local_center.x <= 18.0 and model_local_center.z >= -9.0 and model_local_center.z <= 31.0 and model_local_center.y >= -3.0 and model_local_center.y <= 10.0
-		var is_non_lobby_art := lower_name.contains("tree") or lower_name.contains("foliage") or lower_name.contains("lamppost") or lower_name == "l_orange_0"
+		var in_building_block := model_local_center.x >= -17.0 and model_local_center.x <= 18.0 and model_local_center.z >= -10.6 and model_local_center.z <= 31.0 and model_local_center.y >= -3.0 and model_local_center.y <= 10.0
+		var is_front_shrub := lower_name.begins_with("plants_004") or lower_name.begins_with("plants_005")
+		var is_non_lobby_art := lower_name.contains("tree") or lower_name.contains("foliage") or lower_name.contains("lamppost") or lower_name == "l_orange_0" or is_front_shrub
 		mesh_instance.visible = in_building_block and not is_non_lobby_art
 		var casts_lobby_shadow := lower_name.contains("wall") or lower_name.contains("roof") or lower_name.contains("plaster") or lower_name.contains("burgerpiz")
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mesh_instance.visible and casts_lobby_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -185,14 +207,77 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 			kept += 1
 	return kept
 
+## Cria colisão estática a partir da geometria visível. Portas ficam passáveis e o
+## vão de porta recorta qualquer parede, vidro ou folha da porta nesse ponto.
+func _add_trimesh_collision(model_root: Node3D, doorway: AABB, node_name: String) -> int:
+	var faces := PackedVector3Array()
+	for item in model_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null or not mesh_instance.visible:
+			continue
+		if mesh_instance.name.to_lower().contains("door"):
+			continue
+		var world_transform := mesh_instance.global_transform
+		for surface in mesh_instance.mesh.get_surface_count():
+			var arrays := mesh_instance.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var vertex_count: int = indices.size() if indices.size() > 0 else vertices.size()
+			for index in range(0, vertex_count - 2, 3):
+				var a: Vector3 = world_transform * vertices[indices[index] if indices.size() > 0 else index]
+				var b: Vector3 = world_transform * vertices[indices[index + 1] if indices.size() > 0 else index + 1]
+				var c: Vector3 = world_transform * vertices[indices[index + 2] if indices.size() > 0 else index + 2]
+				_carve_triangle(faces, a, b, c, doorway, 0)
+	if faces.is_empty():
+		push_warning("No collision geometry generated for " + node_name)
+		return 0
+	var body := StaticBody3D.new()
+	body.name = node_name
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var shape_node := CollisionShape3D.new()
+	shape_node.shape = shape
+	body.add_child(shape_node)
+	add_child(body)
+	return faces.size() / 3
+
+func _carve_triangle(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, doorway: AABB, depth: int) -> void:
+	var box := AABB(a, Vector3.ZERO).expand(b).expand(c)
+	if not box.intersects(doorway):
+		faces.append(a)
+		faces.append(b)
+		faces.append(c)
+		return
+	var largest := maxf(maxf(a.distance_to(b), b.distance_to(c)), c.distance_to(a))
+	if depth >= 5 or largest < 0.5:
+		return  # triângulo dentro do vão: fica aberto
+	var ab := (a + b) * 0.5
+	var bc := (b + c) * 0.5
+	var ca := (c + a) * 0.5
+	_carve_triangle(faces, a, ab, ca, doorway, depth + 1)
+	_carve_triangle(faces, ab, b, bc, doorway, depth + 1)
+	_carve_triangle(faces, ca, bc, c, doorway, depth + 1)
+	_carve_triangle(faces, ab, bc, ca, doorway, depth + 1)
+
+func _add_interior_light(node_name: String, at: Vector3, reach: float) -> void:
+	var light := OmniLight3D.new()
+	light.name = node_name
+	light.position = at
+	light.light_color = Color(1.0, 0.88, 0.72)
+	light.light_energy = 1.1
+	light.omni_range = reach
+	light.omni_attenuation = 1.2
+	light.shadow_enabled = false
+	add_child(light)
+
 func _build_urban_furniture() -> void:
 	_add_bench(Vector3(-8.0, 0.0, 10.5), 0.0, "PlazaBenchWest")
 	_add_bench(Vector3(8.0, 0.0, 10.5), PI, "PlazaBenchEast")
 
-	for x in [-27.0, 10.0, 27.0, 44.0]:
-		_add_streetlight(Vector3(x, 0.0, -12.2), x)
+	for x in [-42.0, -8.0, 6.0, 30.0, 42.0]:
+		_add_streetlight(Vector3(x, 0.0, -10.0), x, PI * 0.5)
 	for x in [-11.0, 11.0]:
-		_add_streetlight(Vector3(x, 0.0, 18.0), x + 100.0)
+		_add_streetlight(Vector3(x, 0.0, 18.0), x + 100.0, -PI * 0.5)
 
 	_add_street_sign(Vector3(5.2, 0.0, 0.0))
 	_add_manholes()
@@ -200,17 +285,37 @@ func _build_urban_furniture() -> void:
 func _add_bench(at: Vector3, yaw: float, node_name: String) -> void:
 	var bench := BENCH_SCENE.instantiate() as Node3D
 	bench.name = node_name
-	bench.position = at
-	bench.rotation.y = yaw
 	add_child(bench)
+	var bounds := _visible_bounds(bench)
+	var center := bounds.get_center()
+	bench.position = at - Vector3(center.x * cos(yaw) + center.z * sin(yaw), bounds.position.y, -center.x * sin(yaw) + center.z * cos(yaw))
+	bench.rotation.y = yaw
 	for item in bench.find_children("*", "MeshInstance3D", true, false):
 		(item as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_add_box(node_name + "Collision", at + Vector3(0.0, 0.38, 0.0), Vector3(3.8, 0.65, 0.72), null, true, true)
+	_add_box(node_name + "Collision", at + Vector3(0.0, bounds.size.y * 0.5, 0.0), Vector3(absf(cos(yaw)) * bounds.size.x + absf(sin(yaw)) * bounds.size.z, bounds.size.y, absf(sin(yaw)) * bounds.size.x + absf(cos(yaw)) * bounds.size.z), null, true, true)
 
-func _add_streetlight(at: Vector3, variant: float) -> void:
+func _visible_bounds(root_node: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	for item in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var aabb: AABB = mesh_instance.mesh.get_aabb()
+		for corner in 8:
+			var point: Vector3 = root_node.to_local(mesh_instance.global_transform * aabb.get_endpoint(corner))
+			if first:
+				result = AABB(point, Vector3.ZERO)
+				first = false
+			else:
+				result = result.expand(point)
+	return result
+
+func _add_streetlight(at: Vector3, variant: float, yaw: float) -> void:
 	var lamp := Node3D.new()
 	lamp.name = "Streetlight_%02d" % int(absf(variant))
 	lamp.position = at
+	lamp.rotation.y = yaw
 	add_child(lamp)
 	_add_cylinder(lamp, "Pole", Vector3(0.0, 2.45, 0.0), 0.075, 0.09, 4.9, 12, _metal_material)
 	_add_cylinder(lamp, "Base", Vector3(0.0, 0.16, 0.0), 0.17, 0.17, 0.32, 12, _metal_material)
@@ -257,7 +362,7 @@ func _add_manholes() -> void:
 		add_child(cover)
 
 func _build_jacarandas() -> void:
-	for entry in [Vector3(-17.0, 0.0, 11.0), Vector3(17.0, 0.0, 11.0), Vector3(-31.0, 0.0, 11.0), Vector3(31.0, 0.0, 11.0), Vector3(-36.0, 0.0, -14.8), Vector3(11.0, 0.0, -14.8)]:
+	for entry in [Vector3(-17.0, 0.0, 11.0), Vector3(17.0, 0.0, 11.0), Vector3(-31.0, 0.0, 11.0), Vector3(31.0, 0.0, 11.0), Vector3(-24.0, 0.0, 24.0), Vector3(24.0, 0.0, 24.0)]:
 		_add_planter_tree(entry)
 
 func _add_planter_tree(at: Vector3) -> void:
@@ -272,6 +377,7 @@ func _add_planter_tree(at: Vector3) -> void:
 	var tree := Node3D.new()
 	tree.name = "JacarandaTree"
 	tree.position = Vector3(0.0, 0.69, 0.0)
+	tree.set_script(SWAY_SCRIPT)
 	planter.add_child(tree)
 	_add_cylinder(tree, "TexturedTrunk", Vector3(0.0, 1.72, 0.0), 0.13, 0.22, 3.44, 12, _bark_material)
 	var foliage_material := ShaderMaterial.new()

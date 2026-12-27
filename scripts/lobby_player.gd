@@ -5,8 +5,10 @@ extends CharacterBody3D
 @export var gravity_strength := 20.0
 @export var look_sensitivity := 0.0032
 @export var pitch_limit_degrees := 55.0
+@export var base_fov_degrees := 72.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
+@onready var player_camera: Camera3D = $CameraPivot/PlayerCamera
 @onready var joystick: Control = get_node_or_null("../HUD/Overlay/Joystick") as Control
 
 var _mouse_look := false
@@ -15,6 +17,17 @@ func _ready() -> void:
 	_configure_input_map()
 	floor_snap_length = 0.25
 	floor_max_angle = deg_to_rad(48.0)
+	_update_camera_fov()
+	get_viewport().size_changed.connect(_update_camera_fov)
+
+## Em telas muito largas (celular deitado), limita o FOV horizontal ao equivalente de
+## 16:9; assim postes e paredes não ficam visualmente inclinados nas bordas da tela.
+func _update_camera_fov() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
+	var half_base := tan(deg_to_rad(base_fov_degrees) * 0.5)
+	var half_horizontal_cap := half_base * (16.0 / 9.0) / aspect
+	player_camera.fov = rad_to_deg(2.0 * atan(minf(half_base, half_horizontal_cap)))
 
 func _physics_process(delta: float) -> void:
 	var movement := Input.get_vector("move_left", "move_right", "move_forward", "move_back")

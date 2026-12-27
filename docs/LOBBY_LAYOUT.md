@@ -2,34 +2,47 @@
 
 ## Escopo
 
-A cena de entrada agora é um lobby 3D aberto de Santa Aurora, Brasil, montado no Godot 4. A milestone cobre somente a praça e o trecho de rua; não inclui mapa de mundo aberto, veículos, interiores acessíveis, personagem visual, contas ou multiplayer/servidor.
+O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua, com dois comércios que agora podem ser visitados por dentro. Fora do escopo: mapa de mundo aberto, veículos, personagem visual, contas e multiplayer/servidor.
 
 ## Composição e coordenadas
 
-A cena procedural principal está em `scripts/lobby_world.gd` e é carregada por `scenes/main.tscn`. O piso-base cobre 120 × 120 m. A rua corre no eixo X, centrada em Z = −5 m, com pista asfaltada, duas linhas amarelas, faixa de pedestres e bueiros; calçadas de concreto e guias acompanham ambos os lados. A praça fica ao sul da via, com pavimento PBR, faixa tátil em direção à travessia, dois bancos, seis floreiras com jacarandás, luminárias e sinalização urbana.
+A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso-base cobre 120 × 120 m. A rua corre no eixo X, centrada em Z = −5 m (9 m de largura), com asfalto, duas linhas amarelas, faixa de pedestres e bueiros. As calçadas norte (Z −12,5 a −9,5) e sul têm 2,5–3 m. A praça fica ao sul da via, com faixa tátil até a travessia, dois bancos, seis floreiras com jacarandás, luminárias e sinalização “CENTRO”.
 
 | Elemento | Posição/uso atual |
 |---|---|
-| Jogador | Spawn em (0, 0, 10), câmera em primeira pessoa |
-| Lanchonete BurgerPiz | Raiz em (−18, 0, −32); somente o bloco próximo da lanchonete fica visível |
-| Fachada comercial | Em (21, −0,2, −18), voltada para a praça/rua |
-| Rua | Eixo X; centro Z = −5 m; largura de 9 m |
-| Praça | Pavimento aberto ao sul da rua, com mobiliário e rota acessível |
+| Jogador | Spawn em (0, 0,08, 10), olhando para as lojas; câmera em primeira pessoa |
+| Lanchonete BurgerPiz | Raiz em (−21, 0, −38,44), sem rotação: placa e vitrine voltadas para a rua, frente rente à calçada (Z ≈ −13) |
+| Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
+| Loja Zelezares | Raiz em (21, 0, −11,225): vitrine de vidro e porta na calçada norte; teto e piso internos adicionados |
+| Porta da loja | Vão aberto em X 22,0 a 23,95 (porta “zara”), com cerca de 1,5 m de área interna livre |
+| Estacionamento | Asfalto com vagas marcadas atrás da lanchonete (Z ≈ −44 a −55) |
 
-O GLB BurgerPiz original mede cerca de 408 × 27 × 270 m e contém 770 MeshInstances distribuídas por uma cena muito maior. O lobby filtra objetos remotos, árvores de 48 triângulos e dois adornos periféricos que apareciam fora de contexto. Na execução validada, 364 MeshInstances do arquivo original permanecem visíveis. As colisões dos edifícios são simplificadas e impedem atravessar as fachadas; os interiores não são acessíveis nesta fase.
+## Filtragem do BurgerPiz e colisão
+
+O GLB original tem 770 MeshInstances numa cena de ~408 × 27 × 270 m. O lobby mantém visíveis 368 meshes do bloco central da lanchonete e esconde objetos remotos, árvores low-detail, um poste e um adorno periférico. Dois arbustos da frente (em frente à porta) também ficam ocultos para liberar a entrada.
+
+Cada loja tem colisão estática gerada a partir dos próprios triângulos visíveis (ConcavePolygonShape3D): paredes, vitrines de vidro, piso, teto e móveis são sólidos; portas com “door” no nome ficam passáveis. Um “vão de porta” recorta a geometria no ponto de entrada (subdivisão de triângulos grandes até ficar menor que 0,5 m), criando uma abertura limpa mesmo em vidros de face única. Contagem de triângulos de colisão: lanchonete ≈ 35,5 mil; loja ≈ 138 mil. Muros invisíveis nos limites do mundo impedem sair da área.
 
 ## Controles
 
-No desktop, `WASD` move, `Shift` corre e as setas giram/ajustam a câmera; segurar o botão direito e arrastar controla o olhar. No toque, o joystick à esquerda move, arrastar a metade direita da tela controla o olhar e o botão `CORRER` ativa sprint. A câmera é em primeira pessoa e não há modelo visual do avatar.
+No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda move, arrastar a metade direita olha e o botão `CORRER` ativa o sprint. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
 
-## Direção visual e otimização
+## Direção visual, animação e otimização
 
-O projeto mantém o renderer **GL Compatibility**. Pista/calçadas usam mapas diffuse e normal 1K; os materiais são rugosos. Há céu procedural, iluminação direcional de tarde e sombras limitadas a 48 m. Sombras em folhas, luminárias, bancos e muitas peças pequenas importadas ficam desativadas; os assets repetidos reutilizam materiais/recursos. A folhagem de jacarandá é montada com cartões alpha e o tronco usa mapas PBR, em vez do GLTF completo de ~214,6 MB.
+Renderer **GL Compatibility** mantido. Texturas PBR 1K em asfalto, concreto e jacarandá; céu procedural; sol de tarde com sombras até 48 m. As fachadas importadas projetam sombra; folhas, bancos, luminárias e peças pequenas não. Os interiores têm luz quente sem sombra dinâmica. As jacarandás balançam suavemente (rotação da copa em `scripts/tree_sway.gd`) e as folhas ondulam no shader `foliage_cutout.gdshader`. Os bancos são recentralizados pela caixa delimitadora real e sua colisão acompanha a rotação e as dimensões exatas do modelo.
 
 ## Validação realizada
 
-A cena foi importada e iniciada em Godot 4.7.2 (o projeto declara Godot 4.3). Um smoke test headless validou carregamento da cena e dos GLBs, nós de jogador/câmera/HUD/joystick, piso e colisão, recorte do GLB, movimento, corrida e controle por joystick; passou com 0 falhas. Eventos simulados também confirmaram toque/arraste do joystick, arraste da câmera e ação do botão `CORRER`. A captura sob Xvfb/Mesa está em [`lobby_preview.png`](lobby_preview.png). **Não houve teste em aparelho Android nem perfil de FPS/memória**; a contagem de centenas de peças do GLB, o renderer e as texturas precisam ser medidos em hardware-alvo antes de otimização final.
+Testado em Godot 4.7.2 (projeto declara 4.3), headless e sob Xvfb/Mesa. Para repetir:
+
+```sh
+godot --headless --path . --script res://tests/lobby_smoke_test.gd
+```
+
+`tests/lobby_smoke_test.gd` passou com 0 falhas: carregamento de jogador, câmera, joystick, botão CORRER, lojas, colisões e luzes; WASD, joystick e sprint; fachada da lanchonete bloqueando fora da porta e permitindo entrada pela porta; parede/mobiliário interno bloqueando; piso interno estável; vitrine da loja bloqueando e porta acessível; banco bloqueando o jogador; postes verticais. Eventos simulados de toque confirmaram joystick, arraste, liberação, olhar e botão CORRER. Captura em [`lobby_preview.png`](lobby_preview.png).
+
+**Não houve teste em aparelho Android nem perfil de FPS/memória.** A colisão trimesh da loja (~138 mil triângulos) e a densidade do BurgerPiz devem ser medidas em hardware-alvo.
 
 ## Pendências para próximos marcos
 
-Completar a quadra com mais edifícios comerciais/residenciais de procedência verificada; revisar escala e colisões com caminhada de jogo; substituir os bloqueadores simplificados por colisões adequadas; validar orientação e detalhe de todas as fachadas em aparelho; medir FPS/memória em Android; acrescentar avatar e animações; e só então iniciar a parte de RP em mundo aberto e rede. Créditos, fontes e licenças dos modelos/texturas usados estão em [`ASSET_CREDITS.md`](ASSET_CREDITS.md).
+Completar a quadra com mais edifícios verificados; polir interiores (portas com animação, luzes de vitrine); validar em aparelho; medir FPS/memória em Android; acrescentar avatar e animações; e só então iniciar RP em mundo aberto e rede. Créditos em [`ASSET_CREDITS.md`](ASSET_CREDITS.md).
