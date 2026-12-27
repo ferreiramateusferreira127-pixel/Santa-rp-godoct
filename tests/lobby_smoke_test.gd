@@ -29,12 +29,16 @@ func run_tests() -> void:
 	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
+	var context_button := lobby.get_node_or_null("HUD/Overlay/ContextInteractionButton") as Button
+	_check(context_button != null and lobby.get_node_or_null("HUD/Overlay/HotelDialoguePanel") is PanelContainer, "HUD contextual e painel de diálogo criados")
 	_check(restaurant != null and store != null, "lanchonete e boutique carregadas")
 	_check(restaurant != null and restaurant.scale.is_equal_approx(Vector3.ONE), "BurgerPiz preservada na escala original")
 	_check(armory != null and market != null and pharmacy != null and workshop != null, "loja de armas, mercado, farmácia e oficina aparecem na cidade")
 	_check(fountain != null and fountain.get_node_or_null("BasinWater") is MeshInstance3D and fountain.find_children("OuterJet_*", "MeshInstance3D", true, false).size() == 8, "fonte da praça tem água animada e oito jatos")
 	_check(lobby.get_node_or_null("AsphaltRoad") is MeshInstance3D and lobby.get_node_or_null("ExpandedPlazaPaving") is MeshInstance3D, "rua ampliada e praça expandida carregadas")
-	_check(playground != null and playground.get_node_or_null("PlaygroundSafetySurface") is MeshInstance3D and playground.get_node_or_null("SlideRamp") is MeshInstance3D and playground.get_node_or_null("SwingSeat_-8") is MeshInstance3D and playground.get_node_or_null("SeesawBoard") is MeshInstance3D, "parque amplo inclui balanços, escorregador e gangorra")
+	_check(playground != null and playground.position.x < -10.0 and playground.get_node_or_null("PlaygroundSafetySurface") is MeshInstance3D and playground.get_node_or_null("SlideRamp") is MeshInstance3D and playground.get_node_or_null("SwingSeat_-8") is MeshInstance3D and playground.get_node_or_null("SeesawBoard") is MeshInstance3D, "parque amplo no lado esquerdo inclui balanços, escorregador e gangorra")
+	var interaction_zones: Array = lobby.get("_playground_interaction_areas")
+	_check(interaction_zones.size() == 4, "os quatro brinquedos têm zonas individuais de interação")
 	_check(playground != null and playground.get_node_or_null("PlaygroundEquipmentCollision") is StaticBody3D and (playground.get_node("PlaygroundEquipmentCollision") as StaticBody3D).get_child_count() >= 40, "equipamentos e cercamento do parque têm colisões próprias")
 	_check(hotel != null and hotel.get_node_or_null("HotelReceptionStructureCollision") is StaticBody3D and receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar") != null, "hotel tem recepção construída e NPC humano")
 	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
@@ -162,13 +166,66 @@ func run_tests() -> void:
 	var second_building_stop := await _walk_east(player, Vector3(-58.0, 0.08, 55.5), 60)
 	_check(second_building_stop < -55.7, "prédio Building_02 bloqueia o jogador (x=%.2f)" % second_building_stop)
 
-	# Ao se aproximar da recepção, o áudio toca de verdade e a legenda aparece junto.
-	player.global_position = Vector3(-11.5, 0.08, 45.5)
+	# Ao se aproximar da recepção recuada, a voz da Ana e as opções de diálogo aparecem.
+	player.global_position = receptionist.global_position + Vector3(0.0, 0.08, 0.0)
 	player.velocity = Vector3.ZERO
 	for _frame in range(4):
 		await physics_frame
 	_check(hotel_voice != null and hotel_voice.playing, "recepcionista inicia a fala em áudio ao receber o jogador")
 	_check(receptionist != null and (receptionist.get_node("ReceptionistGreetingSubtitle") as Label3D).visible, "legenda da saudação acompanha a fala")
+	lobby.call("_on_hotel_reception_body_exited", player)
+	lobby.call("_on_hotel_reception_body_entered", player)
+	_check(hotel_voice != null and hotel_voice.playing, "voz da Ana reinicia quando o jogador volta a se aproximar")
+	lobby.call("_update_contextual_interaction")
+	_check(context_button != null and context_button.visible and context_button.text == "FALAR COM ANA", "aproximação mostra o botão FALAR COM ANA")
+	if context_button != null:
+		context_button.pressed.emit()
+	var dialogue_panel := lobby.get_node_or_null("HUD/Overlay/HotelDialoguePanel") as PanelContainer
+	var dialogue_options := lobby.get("_dialogue_options") as VBoxContainer
+	_check(dialogue_panel != null and dialogue_panel.visible and dialogue_options != null and dialogue_options.get_child_count() >= 3, "conversa abre as opções na tela do jogador")
+	if dialogue_options != null and dialogue_options.get_child_count() > 0:
+		var rent_button := dialogue_options.get_child(0) as Button
+		_check(rent_button.text == "Quero alugar um quarto", "opção de alugar um quarto aparece no diálogo")
+		rent_button.pressed.emit()
+	_check(bool(lobby.get("_hotel_room_rented")) and (lobby.get("_dialogue_message") as Label).text.contains("reservado"), "aluguel local mostra confirmação visual de reserva")
+	lobby.call("_close_hotel_dialogue")
+
+	# O botão contextual inicia um ciclo de subida/descida e vira SAIR.
+	var slide_zone: Area3D
+	for zone in interaction_zones:
+		if zone.get_meta("activity_id") == "slide":
+			slide_zone = zone as Area3D
+	if slide_zone != null and context_button != null:
+		player.global_position = slide_zone.global_position + Vector3(0.0, 0.08, 2.4)
+		player.velocity = Vector3.ZERO
+		for _frame in range(4):
+			await physics_frame
+		lobby.call("_update_contextual_interaction")
+		_check(context_button.visible and context_button.text == "BRINCAR", "proximidade do escorregador mostra BRINCAR contextual")
+		var activity_start := player.global_position
+		context_button.pressed.emit()
+		_check(String(lobby.get("_active_activity")) == "slide" and context_button.text == "SAIR", "BRINCAR inicia o ciclo e troca o botão para SAIR")
+		_check((player.get_node("BodyCollision") as CollisionShape3D).disabled and bool(player.get("_interaction_locked")), "movimento e colisão do jogador são bloqueados durante a brincadeira")
+		for _frame in range(18):
+			await physics_frame
+		_check(player.global_position.distance_to(activity_start) > 0.12, "personagem sobe e desce no ciclo do escorregador")
+		context_button.pressed.emit()
+		await physics_frame
+		_check(String(lobby.get("_active_activity")).is_empty() and not (player.get_node("BodyCollision") as CollisionShape3D).disabled and not bool(player.get("_interaction_locked")), "SAIR restaura colisão e movimento do jogador")
+
+	# Validar também os movimentos contínuos do balanço, trepa-trepa e gangorra.
+	for zone in interaction_zones:
+		var activity_id := String(zone.get_meta("activity_id"))
+		if activity_id == "slide":
+			continue
+		player.global_position = zone.global_position + Vector3(0.0, 0.08, 1.6)
+		lobby.call("_start_playground_activity", zone)
+		var position_before_cycle := player.global_position
+		for _frame in range(12):
+			await physics_frame
+		_check(String(lobby.get("_active_activity")) == activity_id and player.global_position.distance_to(position_before_cycle) > 0.025, activity_id + " tem ciclo de animação contínuo")
+		lobby.call("_stop_playground_activity")
+		await physics_frame
 
 	print("LOBBY_SMOKE_RESULT failures=%d visible_restaurant_meshes=%d/%d" % [failures, visible_meshes, source_meshes.size()])
 	if hotel_voice != null:

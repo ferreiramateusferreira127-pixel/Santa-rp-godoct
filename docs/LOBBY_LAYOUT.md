@@ -6,7 +6,7 @@ Lobby 3D procedural para Godot 4, em escala de bairro, com direção visual semi
 
 ## Composição e coordenadas
 
-A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso do mundo mede 180 × 120 m. A rua passa pelo eixo X, ao longo de 180 m, centralizada em Z = −5 m e com 9 m de largura. Calçadas, meio-fio, faixa de pedestres, pintura viária e bueiros acompanham a extensão. A praça ocupa 60 × 50 m, com faixa tátil, fonte procedural em pedra e um parque infantil cercado de 28 × 18 m (balanços, escorregador, trepa-trepa e gangorra).
+A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso do mundo mede 180 × 150 m. A rua passa pelo eixo X, ao longo de 180 m, centralizada em Z = −5 m e com 9 m de largura. Calçadas, meio-fio, faixa de pedestres, pintura viária e bueiros acompanham a extensão. A praça ocupa 60 × 50 m, com faixa tátil, fonte procedural em pedra e um parque infantil cercado de 28 × 18 m no lado esquerdo (balanços, escorregador, trepa-trepa e gangorra).
 
 | Elemento | Posição/uso |
 |---|---|
@@ -17,12 +17,12 @@ A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O pi
 | Mercado | Centro em (−43, 0, −18,1), com gôndolas, produtos, geladeira e caixa. |
 | Farmácia | Centro em (43, 0, −18,1), com prateleiras, caixas de medicamento, cruz e balcão. |
 | Oficina | Centro em (65, 0, −18,1), com elevadores, braços de serviço, pneus, bancada e ferramentas. |
-| Parque infantil | Área de segurança de 28 × 18 m na parte posterior da praça, com piso emborrachado, cercamento vazado, balanços duplos, escorregador, trepa-trepa e gangorra; peças altas têm colisões dedicadas. |
-| Hotel Santa Aurora | Recepção procedural em (−11,5, 0, 53), na faixa posterior da praça entre os dois edifícios preexistentes; fachada envidraçada, balcão e portas automáticas. NPC Ana usa o avatar humanoide existente e fala em áudio espacial pt-BR ao entrar na área de proximidade, com legenda simultânea. |
+| Parque infantil | Área de segurança de 28 × 18 m no lado esquerdo da praça, com piso emborrachado, cercamento vazado, balanços duplos, escorregador, trepa-trepa e gangorra; quatro zonas contextuais mostram BRINCAR e ciclos repetitivos próprios, interrompidos pelo botão SAIR. |
+| Hotel Santa Aurora | Recepção procedural em (−11,5, 0, 64), recuada para longe da entrada do parque, na faixa posterior da praça entre os dois edifícios preexistentes; fachada envidraçada, balcão e portas automáticas. NPC Ana usa o avatar humanoide existente e reinicia a saudação em áudio pt-BR a cada reentrada; a conversa apresenta informações e reserva local/visual de quarto. |
 | Edifícios do fundo | `Building_01` e `Building_02` foram ampliados 14% e receberam colisores sólidos no runtime para impedir atravessamento. |
 | Mobiliário urbano | Postes e lixeiras metálicas texturizados acompanham os dois lados da rua. Bancos da praça são preservados. |
 
-As quatro lojas novas são cascas de alvenaria com vãos envidraçados, portas automáticas e colisores independentes; suas estruturas foram ampliadas em 15%, com interior e acesso preservados. A boutique original agora tem escala 1,18× (25,96 × 16,52 m no mundo). A BurgerPiz mantém escala, interior, colisão e acesso da revisão anterior. O hotel tem paredes/vidros com colisores próprios e entrada central que abre por proximidade. O NPC inicia a saudação gravada por TTS uma vez por visita ao lobby; o som é espacializado e não é apenas legenda.
+As quatro lojas novas são cascas de alvenaria com vãos envidraçados, portas automáticas e colisores independentes; suas estruturas foram ampliadas em 15%, com interior e acesso preservados. A boutique original agora tem escala 1,18× (25,96 × 16,52 m no mundo). A BurgerPiz mantém escala, interior, colisão e acesso da revisão anterior. O hotel tem paredes/vidros com colisores próprios e entrada central que abre por proximidade. O NPC reinicia a saudação gravada por TTS sempre que o jogador sai e volta à área; o som é espacializado e não é apenas legenda. O aluguel é uma confirmação visual local, sem economia persistente no jogo.
 
 ## Direção visual e assets
 
@@ -36,7 +36,7 @@ No desktop, WASD move e Shift corre. No toque, o joystick global captura e acomp
 
 ## Testes e limitações
 
-`tests/lobby_smoke_test.gd` verifica parque, hotel, reprodução do áudio no gatilho, colisões dos dois edifícios, lanchonete, lojas e movimento. `tests/lobby_touch_test.gd` cobre toque, multitouch, direções do joystick, câmera e botão de corrida; `tests/lobby_character_test.gd` cobre rig, animação e câmera. O projeto é importado/testado em Godot 4.7.2 headless; Android real e medições de FPS/memória não foram testados nesta revisão.
+`tests/lobby_smoke_test.gd` verifica parque, quatro ciclos de brinquedos, botão contextual SAIR, conversa e reserva visual, reentrada da voz, colisões, lanchonete, lojas e movimento. `tests/lobby_touch_test.gd` cobre toque, multitouch, direções do joystick, câmera e botão de corrida; `tests/lobby_character_test.gd` cobre rig, animação e câmera. O projeto é importado/testado em Godot 4.7.2 headless; Android real e medições de FPS/memória não foram testados nesta revisão.
 
 ## Próxima etapa
 

@@ -30,7 +30,7 @@ const CONCRETE_TILES_DIFF: Texture2D = preload("res://assets/texturas/concrete_t
 const CONCRETE_TILES_NORMAL: Texture2D = preload("res://assets/texturas/concrete_tiles_nor_gl_1k.jpg")
 const CONCRETE_TILES_ROUGH: Texture2D = preload("res://assets/texturas/concrete_tiles_rough_1k.jpg")
 const WORLD_WIDTH := 180.0
-const WORLD_DEPTH := 120.0
+const WORLD_DEPTH := 150.0
 const BOUTIQUE_SCALE := 1.18
 const STOREFRONT_SCALE := 1.15
 const BACK_BUILDING_SCALE := 1.14
@@ -46,8 +46,8 @@ const STORE_ORIGIN := Vector3(21.0, 0.0, -20.0)
 const STORE_WORLD_BOUNDS := AABB(Vector3(7.0, -1.0, -29.0), Vector3(28.0, 18.0, 20.0))
 const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -22.0), Vector3(6.4, 20.0, 14.0))
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
-const PLAYGROUND_CLEARANCE := AABB(Vector3(-15.5, -2.0, 28.0), Vector3(31.0, 20.0, 23.0))
-const HOTEL_CLEARANCE := AABB(Vector3(-21.0, -2.0, 44.5), Vector3(19.0, 22.0, 15.0))
+const PLAYGROUND_CLEARANCE := AABB(Vector3(-31.5, -2.0, 28.0), Vector3(31.0, 20.0, 23.0))
+const HOTEL_CLEARANCE := AABB(Vector3(-21.0, -2.0, 54.0), Vector3(19.0, 22.0, 19.0))
 const EXTRA_STOREFRONT_CLEARANCES: Array[AABB] = [
 	AABB(Vector3(-57.0, -2.0, -25.0), Vector3(18.0, 22.0, 15.0)),
 	AABB(Vector3(35.0, -2.0, -25.0), Vector3(19.0, 22.0, 15.0)),
@@ -67,9 +67,30 @@ var _lamp_material: StandardMaterial3D
 var _bark_material: StandardMaterial3D
 var _player: CharacterBody3D
 var _swing_door_pivots: Array[Node3D] = []
+var _playground_interaction_areas: Array[Area3D] = []
+var _context_button: Button
+var _dialogue_panel: PanelContainer
+var _dialogue_message: Label
+var _dialogue_options: VBoxContainer
+var _receptionist_area: Area3D
 var _hotel_greeting_player: AudioStreamPlayer3D
 var _hotel_subtitle: Label3D
-var _hotel_greeted := false
+var _hotel_room_rented := false
+var _active_activity := ""
+var _active_park: Node3D
+var _activity_elapsed := 0.0
+var _saved_player_position := Vector3.ZERO
+var _saved_player_rotation := Vector3.ZERO
+var _saved_avatar_rotation := Vector3.ZERO
+var _player_body_collision: CollisionShape3D
+var _saved_collision_disabled := false
+var _active_swing_seat: MeshInstance3D
+var _active_swing_chain_a: MeshInstance3D
+var _active_swing_chain_b: MeshInstance3D
+var _active_seesaw_board: MeshInstance3D
+var _active_seesaw_seats: Array[MeshInstance3D] = []
+var _active_seesaw_handles: Array[MeshInstance3D] = []
+var _saved_seesaw_board_rotation := Vector3.ZERO
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
@@ -81,6 +102,9 @@ func _process(delta: float) -> void:
 		var is_near := _player.global_position.distance_to(pivot.global_position) < 4.2
 		var target := open_angle if is_near else 0.0
 		pivot.rotation.y = lerp_angle(pivot.rotation.y, target, clampf(delta * 3.2, 0.0, 1.0))
+	_update_contextual_interaction()
+	if not _active_activity.is_empty():
+		_update_playground_activity(delta)
 
 func _ready() -> void:
 	_build_materials()
@@ -278,11 +302,13 @@ func _build_fountain(at: Vector3) -> void:
 func _build_playground() -> void:
 	var park := Node3D.new()
 	park.name = "SantaAuroraPlayground"
+	park.position = Vector3(-15.0, 0.0, 0.0)
 	add_child(park)
 	var rubber := _solid_material(Color(0.16, 0.25, 0.25), 0.96)
 	var blue_rubber := _solid_material(Color(0.22, 0.37, 0.42), 0.96)
 	var clay_rubber := _solid_material(Color(0.47, 0.30, 0.23), 0.96)
 	var steel := _solid_material(Color(0.12, 0.18, 0.19), 0.46)
+	steel.metallic = 0.62
 	var timber := _solid_material(Color(0.40, 0.25, 0.15), 0.78)
 	var safety_body := StaticBody3D.new()
 	safety_body.name = "PlaygroundEquipmentCollision"
@@ -345,7 +371,25 @@ func _build_playground() -> void:
 	for side in [-1.0, 1.0]:
 		_add_park_box(park, safety_body, "SeesawSeat_%d" % int(side), Vector3(side * 2.0, 1.08, 33.8), Vector3(0.6, 0.12, 0.62), steel)
 		_add_park_beam(park, safety_body, "SeesawHandle_%d" % int(side), Vector3(side * 2.0, 1.12, 33.8), Vector3(side * 2.0, 1.55, 33.8), 0.035, steel)
+	_add_playground_interaction_zone(park, "SwingRideZone", "swing", "balanço", Vector3(-8.0, 0.1, 39.0), 4.2)
+	_add_playground_interaction_zone(park, "SlideRideZone", "slide", "escorregador", Vector3(6.0, 0.1, 41.0), 4.4)
+	_add_playground_interaction_zone(park, "ClimberRideZone", "climber", "trepa-trepa", Vector3(0.0, 0.1, 45.0), 3.8)
+	_add_playground_interaction_zone(park, "SeesawRideZone", "seesaw", "gangorra", Vector3(0.0, 0.1, 33.8), 3.8)
 	print("Playground built: fenced 28 x 18 m play area with swings, slide, climber and seesaw")
+
+func _add_playground_interaction_zone(park: Node3D, node_name: String, activity_id: String, display_name: String, at: Vector3, radius: float) -> void:
+	var zone := Area3D.new()
+	zone.name = node_name
+	zone.position = at
+	zone.collision_layer = 0
+	zone.collision_mask = 0
+	zone.monitoring = false
+	zone.monitorable = false
+	zone.set_meta("activity_id", activity_id)
+	zone.set_meta("display_name", display_name)
+	zone.set_meta("interaction_radius", radius)
+	park.add_child(zone)
+	_playground_interaction_areas.append(zone)
 
 func _add_park_box(parent: Node3D, collision_body: StaticBody3D, node_name: String, at: Vector3, size: Vector3, material: Material, angles: Vector3 = Vector3.ZERO) -> void:
 	var mesh_instance := _add_box_to(parent, node_name, at, size, material, true)
@@ -398,7 +442,7 @@ func _place_shops() -> void:
 func _build_hotel_reception() -> void:
 	var hotel := Node3D.new()
 	hotel.name = "HotelSantaAurora"
-	hotel.position = Vector3(-11.5, 0.0, 53.0)
+	hotel.position = Vector3(-11.5, 0.0, 64.0)
 	hotel.rotation.y = PI
 	hotel.scale = Vector3.ONE * 1.08
 	add_child(hotel)
@@ -466,7 +510,7 @@ func _build_hotel_reception() -> void:
 	_add_box_to(hotel, "HotelReceptionDeskInset", Vector3(0.0, 0.83, -1.02), Vector3(4.8, 0.34, 0.08), green, false)
 	_add_box_to(hotel, "HotelLobbyRug", Vector3(0.0, 0.03, -3.1), Vector3(7.8, 0.025, 2.3), green, false)
 	_add_box_to(hotel, "HotelExteriorWalk", Vector3(0.0, 0.025, 6.0), Vector3(5.5, 0.05, 2.0), stone, false)
-	_add_interior_light("HotelReceptionWarmLight", Vector3(-11.5, 4.6, 53.0), 15.0)
+	_add_interior_light("HotelReceptionWarmLight", Vector3(-11.5, 4.6, 64.0), 15.0)
 
 	var receptionist := Area3D.new()
 	receptionist.name = "HotelReceptionist"
@@ -516,19 +560,291 @@ func _build_hotel_reception() -> void:
 	_hotel_greeting_player.finished.connect(_on_hotel_greeting_finished)
 	receptionist.add_child(_hotel_greeting_player)
 	receptionist.body_entered.connect(_on_hotel_reception_body_entered)
+	receptionist.body_exited.connect(_on_hotel_reception_body_exited)
+	_receptionist_area = receptionist
 	hotel.add_child(receptionist)
 	print("Hotel reception built at rear plaza with human NPC, proximity greeting and Brazilian Portuguese audio")
 
 func _on_hotel_reception_body_entered(body: Node3D) -> void:
-	if body != _player or _hotel_greeted or _hotel_greeting_player == null:
+	if body != _player or _hotel_greeting_player == null:
 		return
-	_hotel_greeted = true
 	_hotel_subtitle.visible = true
+	if _hotel_greeting_player.playing:
+		_hotel_greeting_player.stop()
 	_hotel_greeting_player.play()
+
+func _on_hotel_reception_body_exited(body: Node3D) -> void:
+	if body != _player:
+		return
+	if _hotel_greeting_player != null and _hotel_greeting_player.playing:
+		_hotel_greeting_player.stop()
+	if is_instance_valid(_hotel_subtitle):
+		_hotel_subtitle.visible = false
 
 func _on_hotel_greeting_finished() -> void:
 	if is_instance_valid(_hotel_subtitle):
 		_hotel_subtitle.visible = false
+
+func _get_nearest_playground_zone() -> Area3D:
+	var nearest: Area3D
+	var nearest_distance := INF
+	for zone in _playground_interaction_areas:
+		if not is_instance_valid(zone):
+			continue
+		var distance := _player.global_position.distance_to(zone.global_position)
+		if distance < nearest_distance:
+			nearest = zone
+			nearest_distance = distance
+	return nearest
+
+func _update_contextual_interaction() -> void:
+	if _context_button == null:
+		return
+	if not _active_activity.is_empty():
+		_context_button.text = "SAIR"
+		_context_button.visible = true
+		return
+	if _dialogue_panel != null and _dialogue_panel.visible:
+		_context_button.visible = false
+		return
+	var nearest_zone := _get_nearest_playground_zone()
+	var zone_distance := INF
+	if nearest_zone != null:
+		zone_distance = _player.global_position.distance_to(nearest_zone.global_position)
+	var hotel_distance := INF
+	if is_instance_valid(_receptionist_area):
+		hotel_distance = _player.global_position.distance_to(_receptionist_area.global_position)
+	if nearest_zone != null and zone_distance <= float(nearest_zone.get_meta("interaction_radius", 4.0)) and zone_distance <= hotel_distance:
+		_context_button.text = "BRINCAR"
+		_context_button.tooltip_text = "Brincar no " + String(nearest_zone.get_meta("display_name", "brinquedo"))
+		_context_button.visible = true
+	elif hotel_distance <= 9.0:
+		_context_button.text = "FALAR COM ANA"
+		_context_button.tooltip_text = "Conversar com a recepcionista Ana"
+		_context_button.visible = true
+	else:
+		_context_button.visible = false
+
+func _on_context_button_pressed() -> void:
+	if not _active_activity.is_empty():
+		_stop_playground_activity()
+		return
+	if _dialogue_panel != null and _dialogue_panel.visible:
+		return
+	var nearest_zone := _get_nearest_playground_zone()
+	if nearest_zone != null:
+		var distance := _player.global_position.distance_to(nearest_zone.global_position)
+		if distance <= float(nearest_zone.get_meta("interaction_radius", 4.0)):
+			_start_playground_activity(nearest_zone)
+			return
+	if is_instance_valid(_receptionist_area) and _player.global_position.distance_to(_receptionist_area.global_position) <= 9.0:
+		_open_hotel_dialogue()
+
+func _start_playground_activity(zone: Area3D) -> void:
+	_active_activity = String(zone.get_meta("activity_id", ""))
+	_active_park = zone.get_parent() as Node3D
+	if _active_activity.is_empty() or _active_park == null:
+		_active_activity = ""
+		return
+	_saved_player_position = _player.global_position
+	_saved_player_rotation = _player.rotation
+	var avatar := _player.get_node_or_null("AvatarVisuals") as Node3D
+	if avatar != null:
+		_saved_avatar_rotation = avatar.rotation
+	_player_body_collision = _player.get_node_or_null("BodyCollision") as CollisionShape3D
+	if _player_body_collision != null:
+		_saved_collision_disabled = _player_body_collision.disabled
+		_player_body_collision.disabled = true
+	_player.velocity = Vector3.ZERO
+	_player.call("set_interaction_locked", true)
+	_player.call("set_activity_animation", true)
+	_activity_elapsed = 0.0
+	_active_swing_seat = null
+	_active_swing_chain_a = null
+	_active_swing_chain_b = null
+	_active_seesaw_board = null
+	_active_seesaw_seats.clear()
+	_active_seesaw_handles.clear()
+	if _active_activity == "swing":
+		_active_swing_seat = _active_park.get_node_or_null("SwingSeat_-8") as MeshInstance3D
+		_active_swing_chain_a = _active_park.get_node_or_null("SwingChain_-8_387") as MeshInstance3D
+		_active_swing_chain_b = _active_park.get_node_or_null("SwingChain_-8_392") as MeshInstance3D
+	elif _active_activity == "seesaw":
+		_active_seesaw_board = _active_park.get_node_or_null("SeesawBoard") as MeshInstance3D
+		if _active_seesaw_board != null:
+			_saved_seesaw_board_rotation = _active_seesaw_board.rotation
+		for side in [-1, 1]:
+			var seat := _active_park.get_node_or_null("SeesawSeat_%d" % side) as MeshInstance3D
+			var handle := _active_park.get_node_or_null("SeesawHandle_%d" % side) as MeshInstance3D
+			if seat != null:
+				_active_seesaw_seats.append(seat)
+			if handle != null:
+				_active_seesaw_handles.append(handle)
+	if _context_button != null:
+		_context_button.text = "SAIR"
+		_context_button.visible = true
+
+func _stop_playground_activity() -> void:
+	if _active_park != null:
+		if _active_swing_seat != null:
+			_active_swing_seat.position = Vector3(-8.0, 1.17, 39.0)
+			_active_swing_seat.rotation = Vector3.ZERO
+		if _active_swing_chain_a != null:
+			_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, 1.28, 38.78))
+		if _active_swing_chain_b != null:
+			_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, 1.28, 39.22))
+			if _active_seesaw_board != null:
+				_active_seesaw_board.rotation = _saved_seesaw_board_rotation
+			for side in [-1, 1]:
+				var seat := _active_park.get_node_or_null("SeesawSeat_%d" % side) as MeshInstance3D
+				var handle := _active_park.get_node_or_null("SeesawHandle_%d" % side) as MeshInstance3D
+				if seat != null:
+					seat.position = Vector3(float(side) * 2.0, 1.08, 33.8)
+					seat.rotation = Vector3.ZERO
+				if handle != null:
+					handle.position = Vector3(float(side) * 2.0, 1.12, 33.8)
+					handle.rotation = Vector3.ZERO
+	_player.global_position = _saved_player_position
+	_player.rotation = _saved_player_rotation
+	_player.velocity = Vector3.ZERO
+	if _player_body_collision != null:
+		_player_body_collision.disabled = _saved_collision_disabled
+	var avatar := _player.get_node_or_null("AvatarVisuals") as Node3D
+	if avatar != null:
+		avatar.rotation = _saved_avatar_rotation
+	_player.call("set_interaction_locked", false)
+	_player.call("set_activity_animation", false)
+	_active_activity = ""
+	_active_park = null
+	_active_swing_seat = null
+	_active_swing_chain_a = null
+	_active_swing_chain_b = null
+	_active_seesaw_board = null
+	_active_seesaw_seats.clear()
+	_active_seesaw_handles.clear()
+
+func _move_activity_character(local_position: Vector3, lean: float = 0.0) -> void:
+	if _active_park == null:
+		return
+	_player.global_position = _active_park.to_global(local_position)
+	var avatar := _player.get_node_or_null("AvatarVisuals") as Node3D
+	if avatar != null:
+		avatar.rotation = _saved_avatar_rotation + Vector3(lean, 0.0, 0.0)
+
+func _update_playground_activity(delta: float) -> void:
+	_activity_elapsed += delta
+	match _active_activity:
+		"slide":
+			var phase := fposmod(_activity_elapsed, 8.0)
+			var stair_bottom := Vector3(8.65, 0.12, 42.0)
+			var platform_top := Vector3(8.65, 2.08, 38.25)
+			var slide_end := Vector3(6.0, 0.12, 44.0)
+			if phase < 2.6:
+				var progress := phase / 2.6
+				var step_count := progress * 4.0
+				var step_index := mini(int(floor(step_count)), 3)
+				var step_fraction := step_count - float(step_index)
+				var step_a := Vector3(8.65, 0.12 + float(step_index) * 0.47, 42.0 - float(step_index) * 0.86)
+				var step_b := Vector3(8.65, 0.12 + float(step_index + 1) * 0.47, 42.0 - float(step_index + 1) * 0.86)
+				_move_activity_character(step_a.lerp(step_b, step_fraction))
+			elif phase < 2.95:
+				_move_activity_character(platform_top)
+			elif phase < 4.65:
+				var slide_progress := smoothstep(2.95, 4.65, phase)
+				_move_activity_character(platform_top.lerp(slide_end, slide_progress), -0.24)
+			elif phase < 5.05:
+				_move_activity_character(slide_end)
+			else:
+				var return_progress := smoothstep(5.05, 8.0, phase)
+				_move_activity_character(slide_end.lerp(stair_bottom, return_progress))
+		"swing":
+			var swing := sin(_activity_elapsed * 2.45)
+			var seat_height := 1.17 + 0.2 * (1.0 - cos(_activity_elapsed * 2.45))
+			var seat_depth := 39.0 + swing * 0.68
+			_move_activity_character(Vector3(-8.0, seat_height, seat_depth), swing * 0.18)
+			if _active_swing_seat != null:
+				_active_swing_seat.position = Vector3(-8.0, seat_height - 0.1, seat_depth)
+				_active_swing_seat.rotation.x = swing * 0.14
+			if _active_swing_chain_a != null:
+				_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, seat_height - 0.05, seat_depth - 0.22))
+			if _active_swing_chain_b != null:
+				_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, seat_height - 0.05, seat_depth + 0.22))
+		"climber":
+			var climbing_phase := fposmod(_activity_elapsed, 5.4) / 5.4
+			var height_ratio := 1.0 - absf(climbing_phase * 2.0 - 1.0)
+			_move_activity_character(Vector3(0.0, 0.12 + height_ratio * 2.05, 44.2), 0.08)
+		"seesaw":
+			var tilt := sin(_activity_elapsed * 1.9) * 0.27
+			if _active_seesaw_board != null:
+				_active_seesaw_board.rotation.z = tilt
+			for side_index in range(2):
+				var side := -1.0 if side_index == 0 else 1.0
+				var end_x := side * 2.0 * cos(tilt)
+				var end_y := 0.94 + side * 2.0 * sin(tilt)
+				if side_index < _active_seesaw_seats.size():
+					_active_seesaw_seats[side_index].position = Vector3(end_x, end_y + 0.14, 33.8)
+					_active_seesaw_seats[side_index].rotation.z = tilt
+				if side_index < _active_seesaw_handles.size():
+					_active_seesaw_handles[side_index].position = Vector3(end_x, end_y + 0.4, 33.8)
+					_active_seesaw_handles[side_index].rotation.z = tilt
+			_move_activity_character(Vector3(1.45 * cos(tilt), 1.16 + 1.45 * sin(tilt), 33.8), tilt)
+
+func _set_beam_visual(mesh_instance: MeshInstance3D, start: Vector3, finish: Vector3) -> void:
+	if mesh_instance == null:
+		return
+	var direction := finish - start
+	if direction.length() < 0.001:
+		return
+	var cylinder := mesh_instance.mesh as CylinderMesh
+	if cylinder != null:
+		cylinder.height = direction.length()
+	mesh_instance.position = (start + finish) * 0.5
+	mesh_instance.quaternion = Quaternion(Vector3.UP, direction.normalized())
+
+func _open_hotel_dialogue() -> void:
+	if _dialogue_panel == null:
+		return
+	_dialogue_panel.visible = true
+	_dialogue_message.text = "Olá! Sou a Ana, recepcionista. Como posso ajudar?"
+	_clear_dialogue_choices()
+	if _hotel_room_rented:
+		_dialogue_message.text = "Seu quarto 01 já está reservado. Tenha uma ótima estadia!"
+	else:
+		_add_dialogue_choice("Quero alugar um quarto", _on_rent_room_pressed)
+		_add_dialogue_choice("Quero informações da cidade", _on_hotel_information_pressed)
+	_add_dialogue_choice("Fechar conversa", _close_hotel_dialogue)
+
+func _clear_dialogue_choices() -> void:
+	if _dialogue_options == null:
+		return
+	for child in _dialogue_options.get_children():
+		_dialogue_options.remove_child(child)
+		child.queue_free()
+
+func _add_dialogue_choice(caption: String, callback: Callable) -> void:
+	var choice := Button.new()
+	choice.text = caption
+	choice.custom_minimum_size = Vector2(0.0, 44.0)
+	choice.add_theme_stylebox_override("normal", _panel_style(Color(0.10, 0.22, 0.20, 0.96)))
+	choice.add_theme_color_override("font_color", Color(0.96, 0.93, 0.84))
+	choice.pressed.connect(callback)
+	_dialogue_options.add_child(choice)
+
+func _on_rent_room_pressed() -> void:
+	_hotel_room_rented = true
+	_dialogue_message.text = "Pronto! O quarto 01 foi reservado para sua estadia. Boa visita à cidade!"
+	_clear_dialogue_choices()
+	_add_dialogue_choice("Fechar", _close_hotel_dialogue)
+
+func _on_hotel_information_pressed() -> void:
+	_dialogue_message.text = "A praça e o parque ficam logo ali. Se precisar, é só voltar à recepção."
+	_clear_dialogue_choices()
+	_add_dialogue_choice("Voltar às opções", _open_hotel_dialogue)
+	_add_dialogue_choice("Fechar conversa", _close_hotel_dialogue)
+
+func _close_hotel_dialogue() -> void:
+	if _dialogue_panel != null:
+		_dialogue_panel.visible = false
 
 func _build_storefront(node_name: String, main_sign: String, sub_sign: String, at: Vector3, wall_color: Color, accent_color: Color, kind: String) -> void:
 	var building := Node3D.new()
@@ -1205,6 +1521,52 @@ func _build_hud() -> void:
 	sprint_button.button_down.connect(_set_sprint.bind(true))
 	sprint_button.button_up.connect(_set_sprint.bind(false))
 	overlay.add_child(sprint_button)
+
+	_context_button = Button.new()
+	_context_button.name = "ContextInteractionButton"
+	_context_button.text = "BRINCAR"
+	_context_button.anchor_left = 0.55
+	_context_button.anchor_right = 0.97
+	_context_button.anchor_top = 0.70
+	_context_button.anchor_bottom = 0.70
+	_context_button.offset_top = 0.0
+	_context_button.offset_bottom = 62.0
+	_context_button.add_theme_stylebox_override("normal", _panel_style(Color(0.10, 0.30, 0.24, 0.94)))
+	_context_button.add_theme_stylebox_override("pressed", _panel_style(Color(0.17, 0.42, 0.32, 0.98)))
+	_context_button.add_theme_color_override("font_color", Color(0.98, 0.95, 0.86))
+	_context_button.add_theme_font_size_override("font_size", 15)
+	_context_button.visible = false
+	_context_button.pressed.connect(_on_context_button_pressed)
+	overlay.add_child(_context_button)
+
+	_dialogue_panel = PanelContainer.new()
+	_dialogue_panel.name = "HotelDialoguePanel"
+	_dialogue_panel.anchor_left = 0.04
+	_dialogue_panel.anchor_right = 0.96
+	_dialogue_panel.anchor_top = 0.52
+	_dialogue_panel.anchor_bottom = 0.52
+	_dialogue_panel.offset_left = 0.0
+	_dialogue_panel.offset_right = 0.0
+	_dialogue_panel.offset_top = -128.0
+	_dialogue_panel.offset_bottom = 128.0
+	_dialogue_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.083, 0.96)))
+	_dialogue_panel.visible = false
+	overlay.add_child(_dialogue_panel)
+	var dialogue_content := VBoxContainer.new()
+	dialogue_content.add_theme_constant_override("separation", 10)
+	_dialogue_panel.add_child(dialogue_content)
+	_dialogue_message = Label.new()
+	_dialogue_message.name = "HotelDialogueMessage"
+	_dialogue_message.text = "Olá! Sou a Ana, recepcionista."
+	_dialogue_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue_message.custom_minimum_size = Vector2(0.0, 58.0)
+	_dialogue_message.add_theme_color_override("font_color", Color(0.96, 0.93, 0.84))
+	_dialogue_message.add_theme_font_size_override("font_size", 18)
+	dialogue_content.add_child(_dialogue_message)
+	_dialogue_options = VBoxContainer.new()
+	_dialogue_options.name = "HotelDialogueOptions"
+	_dialogue_options.add_theme_constant_override("separation", 7)
+	dialogue_content.add_child(_dialogue_options)
 
 func _set_sprint(active: bool) -> void:
 	if active:

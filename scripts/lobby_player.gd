@@ -20,6 +20,7 @@ const WALK_ANIMATION_BASE_SPEED := 2.2
 var _mouse_look := false
 var _look_touch_ids: Dictionary = {}
 var _avatar_animation: AnimationPlayer
+var _interaction_locked := false
 
 func _ready() -> void:
 	_configure_input_map()
@@ -39,6 +40,10 @@ func _update_camera_fov() -> void:
 	player_camera.fov = rad_to_deg(2.0 * atan(minf(half_base, half_horizontal_cap)))
 
 func _physics_process(delta: float) -> void:
+	if _interaction_locked:
+		velocity = Vector3.ZERO
+		move_and_slide()
+		return
 	var movement := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if joystick != null and joystick.visible:
 		var stick_value: Vector2 = joystick.get("value")
@@ -63,6 +68,19 @@ func _physics_process(delta: float) -> void:
 	rotate_y(turn_input * 1.8 * delta)
 	camera_pivot.rotate_x(pitch_input * 1.5 * delta)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x, deg_to_rad(-pitch_limit_degrees), deg_to_rad(pitch_limit_degrees))
+
+func set_interaction_locked(locked: bool) -> void:
+	_interaction_locked = locked
+	velocity = Vector3.ZERO
+
+func set_activity_animation(active: bool) -> void:
+	if _avatar_animation == null:
+		return
+	if active:
+		_avatar_animation.play("walk")
+		_avatar_animation.speed_scale = 1.35
+	else:
+		_update_avatar_animation()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -90,6 +108,8 @@ func _notification(what: int) -> void:
 		_look_touch_ids.clear()
 
 func _apply_look(relative_motion: Vector2) -> void:
+	if _interaction_locked:
+		return
 	rotate_y(-relative_motion.x * look_sensitivity)
 	camera_pivot.rotate_x(-relative_motion.y * look_sensitivity)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x, deg_to_rad(-pitch_limit_degrees), deg_to_rad(pitch_limit_degrees))
