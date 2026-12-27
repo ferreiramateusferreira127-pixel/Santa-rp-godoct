@@ -18,11 +18,31 @@ func _ready() -> void:
 	if mapa == null:
 		push_warning("Mapa não encontrado; lobby não foi montado.")
 		return
+	_build_sun()
 	_build_ground(mapa)
 	_build_streets(mapa)
 	_build_plaza(mapa)
 	_build_furniture(mapa)
 	_build_lighting(mapa)
+
+func _build_sun() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.name = "Luz_solar"
+	sun.rotation_degrees = Vector3(-52, -32, 0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	add_child(sun)
+	var world := WorldEnvironment.new()
+	world.name = "Ambiente"
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.55
+	world.environment = environment
+	add_child(world)
 
 func _create_materials() -> void:
 	mat_ground = _material(Color("#78836f"))
