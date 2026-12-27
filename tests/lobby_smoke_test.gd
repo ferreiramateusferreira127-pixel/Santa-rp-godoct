@@ -13,6 +13,9 @@ func run_tests() -> void:
 		await physics_frame
 
 	var player := lobby.get_node_or_null("Player") as CharacterBody3D
+	var selection := lobby.get_node_or_null("HUD/Overlay/CharacterSelection") as Control
+	var name_input := selection.find_child("CharacterNameInput", true, false) as LineEdit
+	var female_option := selection.find_child("GenderOptionFeminino", true, false) as Button
 	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
 	var camera := lobby.get_node_or_null("Player/CameraPivot/CameraArm/PlayerCamera") as Camera3D
 	var restaurant := lobby.get_node_or_null("BurgerPizRestaurant") as Node3D
@@ -25,6 +28,16 @@ func run_tests() -> void:
 	var playground := lobby.get_node_or_null("SantaAuroraPlayground") as Node3D
 	var hotel := lobby.get_node_or_null("HotelSantaAurora") as Node3D
 	var receptionist := lobby.get_node_or_null("HotelSantaAurora/HotelReceptionist") as Area3D
+	_check(selection != null and selection.visible and not joystick.visible and bool(player.get("_interaction_locked")), "tela inicial aparece e mantém o jogador bloqueado até escolher")
+	if name_input != null and female_option != null:
+		name_input.text = "Mateus"
+		female_option.button_pressed = true
+		lobby.call("_start_game_from_selection")
+		await physics_frame
+	var female_skin := player.get_node_or_null("AvatarVisuals/ProfileSkin") as Node3D if player != null else null
+	_check(selection != null and not selection.visible and joystick != null and joystick.visible and (lobby.get_node("HUD/Overlay/SprintButton") as Button).visible, "JOGAR libera o HUD e os controles de movimento")
+	_check(female_skin != null and female_skin.get_node_or_null("LongHairCap") is MeshInstance3D and female_skin.get_node_or_null("FeminineSkirt") is MeshInstance3D, "escolha feminina recebe cabelo longo e roupa feminina visivelmente distinta")
+	_check(player != null and String(player.get("_profile_name")) == "Mateus" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus", "nome e gênero selecionados são aplicados ao personagem")
 	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
@@ -43,7 +56,46 @@ func run_tests() -> void:
 	_check(hotel != null and hotel.get_node_or_null("HotelReceptionStructureCollision") is StaticBody3D and receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar") != null, "hotel tem recepção construída e NPC humano")
 	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
 	_check(hotel_voice != null and hotel_voice.stream != null and hotel_voice.max_distance >= 18.0 and receptionist.get_node_or_null("ReceptionistGreetingSubtitle") is Label3D, "NPC tem voz 3D audível e legenda sincronizada")
+	_check(receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar/AnaStyleHairCap") is MeshInstance3D and receptionist.get_node_or_null("ReceptionistAvatar/FeminineSkirt") is MeshInstance3D, "Ana tem cabelo longo e roupa feminina, mantendo avatar e voz")
+	var viewport: Viewport = lobby.get_viewport()
+	var original_viewport_size: Vector2i = viewport.size
+	viewport.size = Vector2i(320, 720)
+	await process_frame
+	var selection_card := selection.get_node_or_null("SelectionCard") as PanelContainer if selection != null else null
+	var selection_card_rect := selection_card.get_global_rect() if selection_card != null else Rect2()
+	_check(selection_card != null and selection_card_rect.position.x >= -0.5 and selection_card_rect.end.x <= 320.5 and selection_card_rect.size.x <= 296.5, "menu de seleção cabe em celular estreito de 320 px")
+	viewport.size = original_viewport_size
+	await process_frame
 	_check(lobby.get_node_or_null("BackPlazaBuildingCollision_Building_01") is StaticBody3D and lobby.get_node_or_null("BackPlazaBuildingCollision_Building_02") is StaticBody3D, "os dois edifícios ao fundo agora bloqueiam a passagem")
+	var manager_paths := ["ModasSantaAurora/BoutiqueManager", "ArmariaSantaAurora/ArmoryManager", "MercadoSantaAurora/MarketManager", "FarmaciaSantaAurora/PharmacyManager", "OficinaSantaAurora/WorkshopManager"]
+	var managers_have_distinct_uniforms_and_badges := true
+	var manager_uniform_colors: Array[Color] = []
+	for manager_path in manager_paths:
+		var manager := lobby.get_node_or_null(manager_path) as Node3D
+		var badge := manager.find_child("NameBadgeText", true, false) as Label3D if manager != null else null
+		var uniform := manager.find_child("UniformJacket", true, false) as MeshInstance3D if manager != null else null
+		if manager == null or badge == null or badge.text.is_empty():
+			managers_have_distinct_uniforms_and_badges = false
+		elif uniform != null and uniform.material_override is StandardMaterial3D:
+			manager_uniform_colors.append((uniform.material_override as StandardMaterial3D).albedo_color)
+		elif manager.find_child("FeminineBlouse", true, false) == null:
+			managers_have_distinct_uniforms_and_badges = false
+	var distinct_uniform_colors := {}
+	for uniform_color in manager_uniform_colors:
+		distinct_uniform_colors[uniform_color.to_html()] = true
+	_check(managers_have_distinct_uniforms_and_badges and manager_uniform_colors.size() >= 3 and distinct_uniform_colors.size() >= 3, "cinco lojas têm gerentes, uniformes de cores distintas e crachás com nomes")
+	var attendants := restaurant.find_children("Attendant_*", "Node3D", true, false) if restaurant != null else []
+	var chefs := restaurant.find_children("Chef_*", "Node3D", true, false) if restaurant != null else []
+	_check(attendants.size() == 2 and chefs.size() == 6, "BurgerPiz recebe exatamente dois atendentes e seis cozinheiros")
+	var staff_badges_present := true
+	var staff_are_nonblocking := true
+	for staff in attendants + chefs:
+		var staff_node := staff as Node3D
+		if staff_node.find_child("NameBadgeText", true, false) == null:
+			staff_badges_present = false
+		if not staff_node.find_children("*", "CollisionShape3D", true, false).is_empty():
+			staff_are_nonblocking = false
+	_check(staff_badges_present and staff_are_nonblocking, "atendentes e cozinheiros usam crachá com nome e não bloqueiam circulação")
 
 	var accessible_shops_are_complete := true
 	for building in [armory, market, pharmacy, workshop]:
@@ -206,9 +258,16 @@ func run_tests() -> void:
 		context_button.pressed.emit()
 		_check(String(lobby.get("_active_activity")) == "slide" and context_button.text == "SAIR", "BRINCAR inicia o ciclo e troca o botão para SAIR")
 		_check((player.get_node("BodyCollision") as CollisionShape3D).disabled and bool(player.get("_interaction_locked")), "movimento e colisão do jogador são bloqueados durante a brincadeira")
+		var activity_skeleton := player.get_node("AvatarVisuals").find_child("Skeleton3D", true, false) as Skeleton3D
+		var arm_index := activity_skeleton.find_bone("L_Upperarm") if activity_skeleton != null else -1
+		var neutral_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
 		for _frame in range(18):
 			await physics_frame
 		_check(player.global_position.distance_to(activity_start) > 0.12, "personagem sobe e desce no ciclo do escorregador")
+		var animation_player := player.get_node("AvatarVisuals").find_child("AnimationPlayer", true, false) as AnimationPlayer
+		_check(String(player.get("_activity_pose_name")) == "slide" and animation_player != null and not animation_player.is_playing(), "escorregador usa pose própria pausada, não o ciclo de caminhada")
+		var activity_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
+		_check(arm_index >= 0 and absf(neutral_arm_rotation.dot(activity_arm_rotation)) < 0.999, "pose do brinquedo modifica o rig corporal em vez de só mover a raiz")
 		context_button.pressed.emit()
 		await physics_frame
 		_check(String(lobby.get("_active_activity")).is_empty() and not (player.get_node("BodyCollision") as CollisionShape3D).disabled and not bool(player.get("_interaction_locked")), "SAIR restaura colisão e movimento do jogador")

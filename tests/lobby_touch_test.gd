@@ -10,10 +10,18 @@ func run_tests() -> void:
 	var lobby: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(lobby)
 	for _frame in range(4): await physics_frame
+	var selection := lobby.get_node("HUD/Overlay/CharacterSelection") as Control
+	var name_input := selection.find_child("CharacterNameInput", true, false) as LineEdit
+	var start_button := selection.find_child("StartGameButton", true, false) as Button
+	_check(selection.visible and not (lobby.get_node("HUD/Overlay/Joystick") as Control).visible, "menu de personagem bloqueia controles antes do início")
+	name_input.text = "TouchTest"
+	start_button.pressed.emit()
+	await physics_frame
 	viewport = root.get_viewport()
 	var joystick: Control = lobby.get_node("HUD/Overlay/Joystick")
 	var player: CharacterBody3D = lobby.get_node("Player")
 	var sprint_button: Button = lobby.get_node("HUD/Overlay/SprintButton")
+	_check(not selection.visible and joystick.visible and sprint_button.visible, "início libera joystick e botão CORRER")
 	var center: Vector2 = joystick.size * 0.5
 	var radius: float = minf(joystick.size.x, joystick.size.y) * 0.38
 	var canvas_transform: Transform2D = joystick.get_global_transform_with_canvas()

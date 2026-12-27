@@ -72,6 +72,16 @@ var _context_button: Button
 var _dialogue_panel: PanelContainer
 var _dialogue_message: Label
 var _dialogue_options: VBoxContainer
+var _character_selection: Control
+var _character_name_input: LineEdit
+var _gender_male_button: Button
+var _gender_female_button: Button
+var _selection_feedback: Label
+var _selected_gender := "Masculino"
+var _hud_joystick: Control
+var _hud_sprint_button: Button
+var _hud_help_label: Label
+var _game_started := false
 var _receptionist_area: Area3D
 var _hotel_greeting_player: AudioStreamPlayer3D
 var _hotel_subtitle: Label3D
@@ -437,7 +447,159 @@ func _place_shops() -> void:
 	_build_storefront("MercadoSantaAurora", "MERCADO", "BOM PREÇO", Vector3(-43.0, 0.0, -18.1), Color(0.73, 0.67, 0.53), Color(0.18, 0.39, 0.29), "mercado")
 	_build_storefront("FarmaciaSantaAurora", "FARMÁCIA", "SANTA AURORA", Vector3(43.0, 0.0, -18.1), Color(0.79, 0.78, 0.68), Color(0.18, 0.43, 0.39), "farmacia")
 	_build_storefront("OficinaSantaAurora", "OFICINA", "AUTO CENTER", Vector3(65.0, 0.0, -18.1), Color(0.51, 0.56, 0.55), Color(0.24, 0.34, 0.40), "oficina")
+	_add_store_managers()
+	_add_burgerpiz_employees(restaurant)
 	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d; four accessible furnished shops" % [visible_meshes, restaurant_tris, store_parts])
+
+func _add_store_managers() -> void:
+	var managers := [
+		{"store": "ModasSantaAurora", "node": "BoutiqueManager", "name": "Daniela", "color": Color(0.45, 0.13, 0.24), "style": "female_manager", "position": Vector3(0.0, 0.05, -3.65)},
+		{"store": "ArmariaSantaAurora", "node": "ArmoryManager", "name": "Ricardo", "color": Color(0.17, 0.24, 0.30), "style": "manager", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "MercadoSantaAurora", "node": "MarketManager", "name": "Valdir", "color": Color(0.16, 0.35, 0.23), "style": "manager", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "FarmaciaSantaAurora", "node": "PharmacyManager", "name": "Bianca", "color": Color(0.13, 0.39, 0.43), "style": "female_manager", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "OficinaSantaAurora", "node": "WorkshopManager", "name": "César", "color": Color(0.44, 0.25, 0.12), "style": "manager", "position": Vector3(0.0, 0.05, -2.0)},
+	]
+	for data in managers:
+		var store := get_node_or_null(String(data["store"])) as Node3D
+		if store == null:
+			push_warning("Loja ausente para NPC gerente: " + String(data["store"]))
+			continue
+		_spawn_workplace_npc(store, String(data["node"]), String(data["name"]), "GERENTE", data["position"], data["color"], String(data["style"]))
+
+func _add_burgerpiz_employees(restaurant: Node3D) -> void:
+	var attendants := [
+		{"node": "Attendant_01", "name": "Lívia", "position": Vector3(-2.05, 0.04, 8.15), "color": Color(0.63, 0.16, 0.13)},
+		{"node": "Attendant_02", "name": "Rafael", "position": Vector3(0.15, 0.04, 8.15), "color": Color(0.12, 0.32, 0.38)},
+	]
+	for data in attendants:
+		_spawn_workplace_npc(restaurant, String(data["node"]), String(data["name"]), "ATENDENTE", data["position"], data["color"], "attendant")
+	var chefs := [
+		{"node": "Chef_01", "name": "Bruno", "position": Vector3(-0.65, 0.04, 5.55)},
+		{"node": "Chef_02", "name": "Caio", "position": Vector3(0.95, 0.04, 5.55)},
+		{"node": "Chef_03", "name": "Diego", "position": Vector3(2.55, 0.04, 5.55)},
+		{"node": "Chef_04", "name": "Elias", "position": Vector3(-0.65, 0.04, 3.15)},
+		{"node": "Chef_05", "name": "Fábio", "position": Vector3(0.95, 0.04, 3.15)},
+		{"node": "Chef_06", "name": "Guilherme", "position": Vector3(2.55, 0.04, 3.15)},
+	]
+	for data in chefs:
+		_spawn_workplace_npc(restaurant, String(data["node"]), String(data["name"]), "COZINHEIRO", data["position"], Color(0.89, 0.86, 0.76), "chef")
+
+func _spawn_workplace_npc(parent: Node3D, node_name: String, employee_name: String, job_title: String, at: Vector3, uniform_color: Color, style: String) -> Node3D:
+	var employee := Node3D.new()
+	employee.name = node_name
+	employee.position = at
+	employee.set_meta("employee_name", employee_name)
+	employee.set_meta("job_title", job_title)
+	employee.set_meta("uniform_style", style)
+	parent.add_child(employee)
+	var avatar := NPC_AVATAR_SCENE.instantiate() as Node3D
+	avatar.name = "EmployeeAvatar"
+	avatar.scale = Vector3.ONE * 1.46
+	avatar.rotation.y = -PI * 0.5
+	employee.add_child(avatar)
+	var animation_players := avatar.find_children("*", "AnimationPlayer", true, false)
+	if not animation_players.is_empty():
+		var animation_player := animation_players[0] as AnimationPlayer
+		if animation_player.has_animation("walk"):
+			animation_player.play("walk")
+			animation_player.seek(1.18, true)
+			animation_player.pause()
+	if style == "female_manager":
+		_add_feminine_npc_style(avatar, employee_name, uniform_color, uniform_color.darkened(0.42))
+	else:
+		_add_uniform_to_npc(avatar, employee_name, job_title, uniform_color, style)
+	var name_tag := Label3D.new()
+	name_tag.name = "EmployeeNameTag"
+	name_tag.text = employee_name + "\n" + job_title
+	name_tag.font_size = 17
+	name_tag.pixel_size = 0.005
+	name_tag.position = Vector3(0.0, 1.78, 0.0)
+	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_tag.modulate = Color(0.98, 0.94, 0.81)
+	name_tag.outline_size = 4
+	name_tag.outline_modulate = Color(0.03, 0.05, 0.05)
+	employee.add_child(name_tag)
+	return employee
+
+func _add_uniform_to_npc(avatar: Node3D, employee_name: String, job_title: String, uniform_color: Color, style: String) -> void:
+	var shirt := CapsuleMesh.new()
+	shirt.radius = 0.17
+	shirt.height = 0.44
+	shirt.radial_segments = 12
+	_add_npc_uniform_mesh(avatar, "UniformJacket", shirt, _solid_material(uniform_color, 0.86), Vector3(0.0, 0.61, 0.0), Vector3(0.75, 1.0, 1.08))
+	if style == "manager":
+		var tie := BoxMesh.new()
+		tie.size = Vector3(0.035, 0.23, 0.055)
+		_add_npc_uniform_mesh(avatar, "ManagerTie", tie, _solid_material(Color(0.83, 0.70, 0.43), 0.6), Vector3(0.13, 0.62, 0.0), Vector3.ONE)
+	else:
+		var apron := BoxMesh.new()
+		apron.size = Vector3(0.035, 0.40, 0.28)
+		var apron_color := Color(0.15, 0.19, 0.18) if style == "chef" else Color(0.29, 0.23, 0.17)
+		_add_npc_uniform_mesh(avatar, "WorkApron", apron, _solid_material(apron_color, 0.91), Vector3(0.145, 0.51, 0.0), Vector3.ONE)
+		if style == "chef":
+			var hat_base := CylinderMesh.new()
+			hat_base.top_radius = 0.115
+			hat_base.bottom_radius = 0.13
+			hat_base.height = 0.105
+			hat_base.radial_segments = 16
+			_add_npc_uniform_mesh(avatar, "ChefHatBand", hat_base, _solid_material(Color(0.92, 0.91, 0.86), 0.86), Vector3(0.0, 0.96, 0.0), Vector3.ONE)
+			var hat_top := SphereMesh.new()
+			hat_top.radius = 0.12
+			hat_top.height = 0.18
+			_add_npc_uniform_mesh(avatar, "ChefHatTop", hat_top, _solid_material(Color(0.97, 0.96, 0.92), 0.86), Vector3(0.0, 1.04, 0.0), Vector3(1.0, 0.8, 1.0))
+	_add_employee_badge(avatar, employee_name)
+
+func _add_feminine_npc_style(avatar: Node3D, employee_name: String, blouse_color: Color, skirt_color: Color) -> void:
+	var hair_material := _solid_material(Color(0.12, 0.06, 0.035), 0.82)
+	var blouse_material := _solid_material(blouse_color, 0.88)
+	var skirt_material := _solid_material(skirt_color, 0.91)
+	var hair_cap := SphereMesh.new()
+	hair_cap.radius = 0.14
+	hair_cap.height = 0.27
+	_add_npc_uniform_mesh(avatar, "AnaStyleHairCap", hair_cap, hair_material, Vector3(0.0, 0.86, 0.0), Vector3(1.0, 1.0, 1.05))
+	for side in [-1.0, 1.0]:
+		var lock := CapsuleMesh.new()
+		lock.radius = 0.048
+		lock.height = 0.34
+		lock.radial_segments = 10
+		_add_npc_uniform_mesh(avatar, "LongHair_%d" % int(side), lock, hair_material, Vector3(0.0, 0.70, side * 0.105), Vector3.ONE)
+	var blouse := CapsuleMesh.new()
+	blouse.radius = 0.17
+	blouse.height = 0.42
+	blouse.radial_segments = 12
+	_add_npc_uniform_mesh(avatar, "FeminineBlouse", blouse, blouse_material, Vector3(0.0, 0.61, 0.0), Vector3(0.75, 1.0, 1.08))
+	var skirt := CylinderMesh.new()
+	skirt.top_radius = 0.14
+	skirt.bottom_radius = 0.23
+	skirt.height = 0.34
+	skirt.radial_segments = 16
+	_add_npc_uniform_mesh(avatar, "FeminineSkirt", skirt, skirt_material, Vector3(0.0, 0.39, 0.0), Vector3(0.8, 1.0, 1.0))
+	_add_employee_badge(avatar, employee_name)
+
+func _add_employee_badge(avatar: Node3D, employee_name: String) -> void:
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.035, 0.105, 0.22)
+	_add_npc_uniform_mesh(avatar, "NameBadgePlate", plate, _solid_material(Color(0.83, 0.68, 0.38), 0.42), Vector3(0.19, 0.63, 0.0), Vector3.ONE)
+	var badge_text := Label3D.new()
+	badge_text.name = "NameBadgeText"
+	badge_text.text = employee_name.to_upper()
+	badge_text.font_size = 9
+	badge_text.pixel_size = 0.006
+	badge_text.position = Vector3(0.22, 0.63, 0.0)
+	badge_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge_text.modulate = Color(0.08, 0.11, 0.10)
+	avatar.add_child(badge_text)
+
+func _add_npc_uniform_mesh(parent: Node3D, node_name: String, mesh: Mesh, material: Material, at: Vector3, mesh_scale: Vector3 = Vector3.ONE) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = at
+	instance.scale = mesh_scale
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
 
 func _build_hotel_reception() -> void:
 	var hotel := Node3D.new()
@@ -530,6 +692,7 @@ func _build_hotel_reception() -> void:
 	avatar.scale = Vector3.ONE * 1.56
 	avatar.rotation.y = -PI * 0.5
 	receptionist.add_child(avatar)
+	_add_feminine_npc_style(avatar, "Ana", Color(0.12, 0.37, 0.35), Color(0.10, 0.24, 0.25))
 	var animations := avatar.find_children("*", "AnimationPlayer", true, false)
 	if not animations.is_empty():
 		var animation_player := animations[0] as AnimationPlayer
@@ -784,10 +947,12 @@ func _update_playground_activity(delta: float) -> void:
 				if side_index < _active_seesaw_seats.size():
 					_active_seesaw_seats[side_index].position = Vector3(end_x, end_y + 0.14, 33.8)
 					_active_seesaw_seats[side_index].rotation.z = tilt
-				if side_index < _active_seesaw_handles.size():
-					_active_seesaw_handles[side_index].position = Vector3(end_x, end_y + 0.4, 33.8)
-					_active_seesaw_handles[side_index].rotation.z = tilt
-			_move_activity_character(Vector3(1.45 * cos(tilt), 1.16 + 1.45 * sin(tilt), 33.8), tilt)
+					if side_index < _active_seesaw_handles.size():
+						_active_seesaw_handles[side_index].position = Vector3(end_x, end_y + 0.4, 33.8)
+						_active_seesaw_handles[side_index].rotation.z = tilt
+				_move_activity_character(Vector3(1.45 * cos(tilt), 1.16 + 1.45 * sin(tilt), 33.8), tilt)
+	if _player != null:
+		_player.call("set_activity_pose", _active_activity, _activity_elapsed)
 
 func _set_beam_visual(mesh_instance: MeshInstance3D, start: Vector3, finish: Vector3) -> void:
 	if mesh_instance == null:
@@ -1439,6 +1604,7 @@ func _build_player() -> void:
 	camera.far = 170.0
 	camera_arm.add_child(camera)
 	add_child(_player)
+	_player.call("set_interaction_locked", true)
 
 func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
@@ -1489,6 +1655,8 @@ func _build_hud() -> void:
 	help.add_theme_color_override("font_color", Color(0.93, 0.92, 0.86, 0.88))
 	help.add_theme_font_size_override("font_size", 12)
 	overlay.add_child(help)
+	_hud_help_label = help
+	help.visible = false
 
 	var joystick := Control.new()
 	joystick.name = "Joystick"
@@ -1503,6 +1671,8 @@ func _build_hud() -> void:
 	joystick.offset_bottom = -38.0
 	joystick.custom_minimum_size = Vector2(184.0, 184.0)
 	overlay.add_child(joystick)
+	_hud_joystick = joystick
+	joystick.visible = false
 
 	var sprint_button := Button.new()
 	sprint_button.name = "SprintButton"
@@ -1521,6 +1691,8 @@ func _build_hud() -> void:
 	sprint_button.button_down.connect(_set_sprint.bind(true))
 	sprint_button.button_up.connect(_set_sprint.bind(false))
 	overlay.add_child(sprint_button)
+	_hud_sprint_button = sprint_button
+	sprint_button.visible = false
 
 	_context_button = Button.new()
 	_context_button.name = "ContextInteractionButton"
@@ -1567,6 +1739,137 @@ func _build_hud() -> void:
 	_dialogue_options.name = "HotelDialogueOptions"
 	_dialogue_options.add_theme_constant_override("separation", 7)
 	dialogue_content.add_child(_dialogue_options)
+	_build_character_selection(overlay)
+
+func _build_character_selection(overlay: Control) -> void:
+	_character_selection = Control.new()
+	_character_selection.name = "CharacterSelection"
+	_character_selection.anchor_right = 1.0
+	_character_selection.anchor_bottom = 1.0
+	_character_selection.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(_character_selection)
+	var dimmer := ColorRect.new()
+	dimmer.name = "BackgroundDimmer"
+	dimmer.anchor_right = 1.0
+	dimmer.anchor_bottom = 1.0
+	dimmer.color = Color(0.015, 0.035, 0.045, 0.91)
+	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_character_selection.add_child(dimmer)
+	var card := PanelContainer.new()
+	card.name = "SelectionCard"
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 0.5
+	card.anchor_bottom = 0.5
+	card.offset_left = -180.0
+	card.offset_right = 180.0
+	card.offset_top = -196.0
+	card.offset_bottom = 196.0
+	card.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.083, 0.98)))
+	_character_selection.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 13)
+	card.add_child(content)
+	var heading := Label.new()
+	heading.name = "SelectionTitle"
+	heading.text = "SANTA RP"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", Color(0.96, 0.85, 0.60))
+	heading.add_theme_font_size_override("font_size", 30)
+	content.add_child(heading)
+	var instruction := Label.new()
+	instruction.text = "Escolha seu personagem e nome"
+	instruction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	instruction.add_theme_color_override("font_color", Color(0.91, 0.93, 0.88))
+	instruction.add_theme_font_size_override("font_size", 17)
+	content.add_child(instruction)
+	_character_name_input = LineEdit.new()
+	_character_name_input.name = "CharacterNameInput"
+	_character_name_input.placeholder_text = "Digite seu nome"
+	_character_name_input.max_length = 20
+	_character_name_input.custom_minimum_size = Vector2(0.0, 46.0)
+	_character_name_input.add_theme_stylebox_override("normal", _panel_style(Color(0.07, 0.13, 0.14, 1.0)))
+	_character_name_input.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90))
+	content.add_child(_character_name_input)
+	var gender_label := Label.new()
+	gender_label.text = "GÊNERO DO PERSONAGEM"
+	gender_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gender_label.add_theme_color_override("font_color", Color(0.63, 0.79, 0.74))
+	gender_label.add_theme_font_size_override("font_size", 12)
+	content.add_child(gender_label)
+	var gender_row := HBoxContainer.new()
+	gender_row.add_theme_constant_override("separation", 10)
+	content.add_child(gender_row)
+	var gender_group := ButtonGroup.new()
+	_gender_male_button = _make_gender_button("Masculino", "Masculino", gender_group)
+	_gender_female_button = _make_gender_button("Feminino", "Feminino", gender_group)
+	gender_row.add_child(_gender_male_button)
+	gender_row.add_child(_gender_female_button)
+	_gender_male_button.button_pressed = true
+	var gender_changed := func() -> void:
+		_selected_gender = "Feminino" if _gender_female_button.button_pressed else "Masculino"
+	_gender_male_button.toggled.connect(func(_pressed: bool) -> void: gender_changed.call())
+	_gender_female_button.toggled.connect(func(_pressed: bool) -> void: gender_changed.call())
+	_selection_feedback = Label.new()
+	_selection_feedback.name = "SelectionFeedback"
+	_selection_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_selection_feedback.add_theme_color_override("font_color", Color(1.0, 0.55, 0.40))
+	_selection_feedback.add_theme_font_size_override("font_size", 13)
+	content.add_child(_selection_feedback)
+	var start_button := Button.new()
+	start_button.name = "StartGameButton"
+	start_button.text = "JOGAR"
+	start_button.custom_minimum_size = Vector2(0.0, 52.0)
+	start_button.add_theme_stylebox_override("normal", _panel_style(Color(0.12, 0.35, 0.28, 1.0)))
+	start_button.add_theme_stylebox_override("hover", _panel_style(Color(0.17, 0.43, 0.33, 1.0)))
+	start_button.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
+	start_button.add_theme_font_size_override("font_size", 18)
+	start_button.pressed.connect(_start_game_from_selection)
+	content.add_child(start_button)
+	_character_name_input.text_submitted.connect(func(_submitted: String) -> void: _start_game_from_selection())
+	get_viewport().size_changed.connect(_update_character_selection_layout)
+	_update_character_selection_layout()
+
+func _update_character_selection_layout() -> void:
+	if _character_selection == null or not is_instance_valid(_character_selection):
+		return
+	var card := _character_selection.get_node_or_null("SelectionCard") as PanelContainer
+	if card == null:
+		return
+	var viewport_width := get_viewport().get_visible_rect().size.x
+	var card_width := minf(360.0, maxf(0.0, viewport_width - 24.0))
+	card.offset_left = -card_width * 0.5
+	card.offset_right = card_width * 0.5
+
+func _make_gender_button(label: String, gender_value: String, group: ButtonGroup) -> Button:
+	var button := Button.new()
+	button.name = "GenderOption" + gender_value
+	button.text = label.to_upper()
+	button.toggle_mode = true
+	button.button_group = group
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(0.0, 46.0)
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.08, 0.14, 0.15, 0.96)))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.17, 0.35, 0.31, 1.0)))
+	button.add_theme_color_override("font_color", Color(0.95, 0.94, 0.87))
+	return button
+
+func _start_game_from_selection() -> void:
+	if _game_started or _player == null:
+		return
+	var chosen_name := _character_name_input.text.strip_edges()
+	if chosen_name.is_empty():
+		_selection_feedback.text = "Digite seu nome para continuar."
+		_character_name_input.grab_focus()
+		return
+	_selected_gender = "Feminino" if _gender_female_button.button_pressed else "Masculino"
+	_player.call("set_character_profile", chosen_name, _selected_gender)
+	_player.call("set_interaction_locked", false)
+	_character_selection.visible = false
+	_hud_joystick.visible = true
+	_hud_sprint_button.visible = true
+	_hud_help_label.visible = true
+	_game_started = true
 
 func _set_sprint(active: bool) -> void:
 	if active:

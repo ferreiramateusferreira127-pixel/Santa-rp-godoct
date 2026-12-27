@@ -11,6 +11,13 @@ func run_tests() -> void:
 	for _frame in range(4):
 		await physics_frame
 
+	var selection := lobby.get_node("HUD/Overlay/CharacterSelection") as Control
+	var name_input := selection.find_child("CharacterNameInput", true, false) as LineEdit
+	var start_button := selection.find_child("StartGameButton", true, false) as Button
+	_check(selection.visible, "tela inicial permite definir nome e personagem antes de jogar")
+	name_input.text = "Teste"
+	start_button.pressed.emit()
+	await physics_frame
 	var player: CharacterBody3D = lobby.get_node("Player")
 	var avatar: Node3D = player.get_node("AvatarVisuals")
 	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -23,6 +30,8 @@ func run_tests() -> void:
 	_check(avatar.find_children("*", "MeshInstance3D", true, false).size() > 0, "avatar tem malha 3D texturizada")
 	_check(avatar.scale.is_equal_approx(Vector3.ONE * 1.72), "escala do avatar acompanha a cápsula de colisão")
 	_check(animation_player != null and animation_player.has_animation("walk"), "avatar contém animação de caminhada")
+	var male_skin := avatar.get_node_or_null("ProfileSkin") as Node3D
+	_check(male_skin != null and male_skin.get_node_or_null("MasculineJacket") is MeshInstance3D and (player.get_node("CharacterName") as Label3D).text == "Teste", "seleção masculina aplica roupa e nome escolhido")
 	if animation_player != null and animation_player.has_animation("walk"):
 		var walk: Animation = animation_player.get_animation("walk")
 		_check(walk.loop_mode == Animation.LOOP_LINEAR, "caminhada configurada para repetição contínua")
