@@ -2,7 +2,7 @@
 
 ## Escopo
 
-O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua, com dois comércios que agora podem ser visitados por dentro. Inclui avatar humanoide jogável e câmera em terceira pessoa. Fora do escopo: mapa de mundo aberto, veículos, contas e multiplayer/servidor.
+O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua, com dois comércios que agora podem ser visitados por dentro. Inclui um personagem humanoide 3D realista, rigado e animado, com câmera em terceira pessoa. Fora do escopo: mapa de mundo aberto, veículos, contas e multiplayer/servidor.
 
 ## Composição e coordenadas
 
@@ -10,7 +10,7 @@ A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.
 
 | Elemento | Posição/uso atual |
 |---|---|
-| Jogador | Avatar humanoide casual em (0, 0,08, 10), olhando para as lojas; câmera em terceira pessoa com braço de proteção contra paredes |
+| Jogador | Modelo GLB humanoide realista em `assets/modelos/avatar_santa_rp_animated.glb`, com esqueleto bípede e caminhada; em (0, 0,08, 10), olhando para as lojas, com câmera em terceira pessoa e braço de proteção contra paredes |
 | Lanchonete BurgerPiz | Raiz em (−21, 0, −38,44), sem rotação: placa e vitrine voltadas para a rua, frente rente à calçada (Z ≈ −13) |
 | Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
 | Loja Zelezares | Raiz em (21, 0, −11,225), escala X 1,75/Z 1,7: salão maior, com piso de 13 × 6 m e teto/luz ajustados |
@@ -25,7 +25,7 @@ Cada loja tem colisão estática gerada a partir dos próprios triângulos visí
 
 ## Controles
 
-No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda permite avanço, recuo e movimento lateral com indicadores nas quatro direções; arrastar a metade direita gira o personagem e a câmera, enquanto o botão `CORRER` com ícone ativa o sprint. O avatar move braços e pernas ao caminhar. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
+No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda permite avanço, recuo e movimento lateral com indicadores nas quatro direções; arrastar a metade direita gira o personagem e a câmera, enquanto o botão `CORRER` com ícone ativa o sprint. O GLB traz rig humanoide e animação `walk` em loop; a caminhada toca enquanto o jogador se move e pausa em uma pose relaxada quando para. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
 
 ## Direção visual, animação e otimização
 

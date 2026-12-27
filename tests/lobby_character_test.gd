@@ -13,15 +13,34 @@ func run_tests() -> void:
 
 	var player: CharacterBody3D = lobby.get_node("Player")
 	var avatar: Node3D = player.get_node("AvatarVisuals")
-	_check(avatar.get_node_or_null("Torso/Shirt") is MeshInstance3D, "avatar tem corpo e roupa visíveis")
-	_check(avatar.get_node_or_null("Head") is MeshInstance3D, "avatar tem cabeça visível")
-	_check(avatar.get_node_or_null("LeftArm/SleeveAndArm") is MeshInstance3D, "avatar tem braço articulado")
-	_check(avatar.get_node_or_null("LeftLeg/Jeans") is MeshInstance3D, "avatar tem perna articulada")
+	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
+	var animation_player := avatar.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var joystick: Control = lobby.get_node("HUD/Overlay/Joystick")
 	var camera_arm: SpringArm3D = player.get_node("CameraPivot/CameraArm")
 	var camera: Camera3D = camera_arm.get_node("PlayerCamera")
+
+	_check(skeleton != null and skeleton.get_bone_count() >= 30, "avatar GLB importado com rig humanoide completo")
+	_check(avatar.find_children("*", "MeshInstance3D", true, false).size() > 0, "avatar tem malha 3D texturizada")
+	_check(avatar.scale.is_equal_approx(Vector3.ONE * 1.72), "escala do avatar acompanha a cápsula de colisão")
+	_check(animation_player != null and animation_player.has_animation("walk"), "avatar contém animação de caminhada")
+	if animation_player != null and animation_player.has_animation("walk"):
+		var walk: Animation = animation_player.get_animation("walk")
+		_check(walk.loop_mode == Animation.LOOP_LINEAR, "caminhada configurada para repetição contínua")
+		_check(not animation_player.is_playing(), "avatar permanece em pose relaxada quando parado")
+
 	_check(camera.current and camera_arm.spring_length >= 4.0, "câmera acompanha o avatar em terceira pessoa")
-	_check(camera.global_position.distance_to(player.global_position) > 3.5, "câmera fica atrás do jogador, mostrando o corpo inteiro")
+	_check(camera.global_position.distance_to(player.global_position) > 3.5, "câmera fica atrás do jogador")
 	_check(player.get_node_or_null("BodyCollision") is CollisionShape3D, "avatar mantém colisão para caminhar no cenário")
+
+	if animation_player != null and animation_player.has_animation("walk"):
+		joystick.set("value", Vector2(0.0, -1.0))
+		for _frame in range(12):
+			await physics_frame
+		_check(animation_player.is_playing() and animation_player.current_animation == "walk", "joystick inicia a animação de caminhada")
+		joystick.set("value", Vector2.ZERO)
+		for _frame in range(3):
+			await physics_frame
+		_check(not animation_player.is_playing(), "soltar o joystick pausa a caminhada na pose de repouso")
 
 	print("LOBBY_CHARACTER_RESULT failures=%d" % failures)
 	lobby.queue_free()
