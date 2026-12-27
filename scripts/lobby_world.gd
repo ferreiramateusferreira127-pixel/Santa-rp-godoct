@@ -28,6 +28,12 @@ const STORE_ORIGIN := Vector3(21.0, 0.0, -20.0)
 const STORE_WORLD_BOUNDS := AABB(Vector3(9.0, -1.0, -29.0), Vector3(24.0, 18.0, 18.0))
 const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -17.5), Vector3(6.4, 20.0, 13.0))
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
+const EXTRA_STOREFRONT_CLEARANCES: Array[AABB] = [
+	AABB(Vector3(-56.0, -2.0, -46.0), Vector3(18.0, 22.0, 19.0)),
+	AABB(Vector3(36.0, -2.0, -46.0), Vector3(20.0, 22.0, 19.0)),
+	AABB(Vector3(-56.0, -2.0, 2.0), Vector3(18.0, 22.0, 20.0)),
+	AABB(Vector3(36.0, -2.0, 2.0), Vector3(20.0, 22.0, 20.0)),
+]
 
 var _asphalt_material: StandardMaterial3D
 var _concrete_material: StandardMaterial3D
@@ -176,7 +182,67 @@ func _place_shops() -> void:
 	var store_parts := _build_boutique()
 	_add_interior_light("RestaurantInteriorLight", Vector3(-18.0, 3.4, -27.0), 24.0)
 	_add_interior_light("StoreInteriorLight", Vector3(21.0, 4.2, -20.5), 19.0)
-	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d" % [visible_meshes, restaurant_tris, store_parts])
+	_build_unused_storefront("ArmariaSantaAurora", "LOJA DE ARMAS", "SANTA AURORA", Vector3(-47.0, 0.0, -37.0), Color(0.53, 0.43, 0.31), Color(0.21, 0.32, 0.31), false)
+	_build_unused_storefront("MercadoSantaAurora", "MERCADO", "BOM PREÇO", Vector3(37.0, 0.0, -36.0), Color(0.76, 0.69, 0.53), Color(0.19, 0.40, 0.30), false)
+	_build_unused_storefront("FarmaciaSantaAurora", "FARMÁCIA", "SANTA AURORA", Vector3(-47.0, 0.0, 12.0), Color(0.77, 0.77, 0.68), Color(0.20, 0.43, 0.36), true)
+	_build_unused_storefront("OficinaSantaAurora", "OFICINA", "AUTO CENTER", Vector3(45.0, 0.0, 12.0), Color(0.53, 0.57, 0.55), Color(0.27, 0.34, 0.39), true)
+	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d; 4 decorative storefronts" % [visible_meshes, restaurant_tris, store_parts])
+
+func _build_unused_storefront(node_name: String, main_sign: String, sub_sign: String, at: Vector3, wall_color: Color, accent_color: Color, faces_south: bool) -> void:
+	var building := Node3D.new()
+	building.name = node_name
+	building.position = at
+	if faces_south:
+		building.rotation.y = PI
+	add_child(building)
+	var wall := _solid_material(wall_color, 0.9)
+	var accent := _solid_material(accent_color, 0.68)
+	var trim := _solid_material(Color(0.82, 0.70, 0.48), 0.65)
+	var roof := _solid_material(Color(0.22, 0.27, 0.26), 0.92)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.26, 0.47, 0.52, 0.72)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.25
+
+	# Fachadas fechadas: são cenário estático, não têm acesso, interior ou interação.
+	_add_box_to(building, "Foundation", Vector3(0.0, 0.10, 0.0), Vector3(12.4, 0.2, 9.2), trim, false)
+	_add_box_to(building, "RearWall", Vector3(0.0, 2.75, -4.3), Vector3(12.0, 5.3, 0.4), wall, true)
+	_add_box_to(building, "LeftWall", Vector3(-5.8, 2.75, 0.0), Vector3(0.4, 5.3, 8.6), wall, true)
+	_add_box_to(building, "RightWall", Vector3(5.8, 2.75, 0.0), Vector3(0.4, 5.3, 8.6), wall, true)
+	_add_box_to(building, "Facade", Vector3(0.0, 2.75, 4.3), Vector3(12.0, 5.3, 0.4), wall, true)
+	_add_box_to(building, "Roof", Vector3(0.0, 5.45, 0.0), Vector3(12.5, 0.3, 9.4), roof, true)
+	for side in [-1.0, 1.0]:
+		var window_x: float = float(side) * 3.45
+		_add_box_to(building, "DisplayWindow_%d" % int(side), Vector3(window_x, 2.82, 4.52), Vector3(2.75, 1.85, 0.055), glass, false)
+		_add_box_to(building, "WindowSill_%d" % int(side), Vector3(window_x, 1.85, 4.55), Vector3(3.0, 0.10, 0.14), trim, false)
+		_add_box_to(building, "WindowHeader_%d" % int(side), Vector3(window_x, 3.79, 4.55), Vector3(3.0, 0.10, 0.14), trim, false)
+		_add_box_to(building, "WindowJamb_%d" % int(side), Vector3(window_x - 1.45, 2.82, 4.55), Vector3(0.10, 2.0, 0.14), trim, false)
+		_add_box_to(building, "WindowJamb_%d" % int(-side), Vector3(window_x + 1.45, 2.82, 4.55), Vector3(0.10, 2.0, 0.14), trim, false)
+	_add_box_to(building, "ClosedDoorProp", Vector3(0.0, 1.28, 4.54), Vector3(1.72, 2.56, 0.12), accent, false)
+	_add_box_to(building, "SignBand", Vector3(0.0, 4.76, 4.57), Vector3(10.6, 1.1, 0.32), accent, true)
+	_add_box_to(building, "Awning", Vector3(0.0, 4.05, 4.72), Vector3(11.2, 0.18, 0.82), trim, false)
+	var sign := Label3D.new()
+	sign.name = "StoreName"
+	sign.text = main_sign + "\n" + sub_sign
+	sign.font_size = 28
+	sign.pixel_size = 0.012
+	sign.position = Vector3(0.0, 4.76, 4.76)
+	sign.rotation.y = PI if faces_south else 0.0
+	sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sign.modulate = Color(1.0, 0.91, 0.72)
+	sign.outline_size = 4
+	sign.outline_modulate = Color(0.04, 0.09, 0.09)
+	building.add_child(sign)
+	var blocker := StaticBody3D.new()
+	blocker.name = "DecorativeBuildingCollision"
+	var shape_node := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(12.5, 5.8, 9.4)
+	shape_node.shape = shape
+	shape_node.position.y = 2.9
+	blocker.add_child(shape_node)
+	building.add_child(blocker)
 
 func _build_boutique() -> int:
 	var shop := Node3D.new()
@@ -292,7 +358,12 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 		var world_bounds: AABB = mesh_instance.global_transform * mesh_instance.mesh.get_aabb()
 		var outside_new_store := not world_bounds.intersects(STORE_WORLD_BOUNDS)
 		var outside_store_approach := not world_bounds.intersects(STORE_ENTRY_CLEARANCE)
-		var scenery_allowed := within_city and outside_new_store and not is_disallowed
+		var outside_extra_storefronts := true
+		for clearance in EXTRA_STOREFRONT_CLEARANCES:
+			if world_bounds.intersects(clearance):
+				outside_extra_storefronts = false
+				break
+		var scenery_allowed := within_city and outside_new_store and outside_extra_storefronts and not is_disallowed
 		mesh_instance.visible = scenery_allowed and (not is_decorative or outside_store_approach)
 		mesh_instance.set_meta("lobby_collision", in_building_block and not is_decorative)
 		var casts_lobby_shadow := in_building_block and (lower_name.contains("wall") or lower_name.contains("roof") or lower_name.contains("plaster") or lower_name.contains("burgerpiz"))

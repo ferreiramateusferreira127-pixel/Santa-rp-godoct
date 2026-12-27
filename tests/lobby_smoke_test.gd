@@ -17,11 +17,21 @@ func run_tests() -> void:
 	var camera := lobby.get_node_or_null("Player/CameraPivot/CameraArm/PlayerCamera") as Camera3D
 	var restaurant := lobby.get_node_or_null("BurgerPizRestaurant") as Node3D
 	var store := lobby.get_node_or_null("ModasSantaAurora") as Node3D
+	var armory := lobby.get_node_or_null("ArmariaSantaAurora") as Node3D
+	var market := lobby.get_node_or_null("MercadoSantaAurora") as Node3D
+	var pharmacy := lobby.get_node_or_null("FarmaciaSantaAurora") as Node3D
+	var workshop := lobby.get_node_or_null("OficinaSantaAurora") as Node3D
 	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
-	_check(restaurant != null and store != null, "lanchonete e loja carregadas")
+	_check(restaurant != null and store != null, "lanchonete e boutique carregadas")
+	_check(armory != null and market != null and pharmacy != null and workshop != null, "loja de armas, mercado, farmácia e oficina aparecem na cidade")
+	var decorative_buildings_are_static := true
+	for building in [armory, market, pharmacy, workshop]:
+		if building == null or building.get_node_or_null("DecorativeBuildingCollision") is not StaticBody3D or building.get_node_or_null("StoreName") is not Label3D:
+			decorative_buildings_are_static = false
+	_check(decorative_buildings_are_static, "novos estabelecimentos são fachadas estáticas, sem interação")
 	_check(lobby.get_node_or_null("RestaurantCollision") != null and lobby.get_node_or_null("ModasSantaAurora/BoutiqueCollision") is StaticBody3D, "lanchonete mantém colisão e boutique tem colisão estrutural")
 	_check(lobby.get_node_or_null("RestaurantInteriorLight") != null and lobby.get_node_or_null("StoreInteriorLight") != null, "iluminação interna presente")
 	var store_floor := lobby.get_node_or_null("ModasSantaAurora/StoreFloor") as MeshInstance3D

@@ -2,7 +2,7 @@
 
 ## Escopo
 
-O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua, com dois comércios que agora podem ser visitados por dentro. Inclui um personagem humanoide 3D realista, rigado e animado, com câmera em terceira pessoa. Fora do escopo: mapa de mundo aberto, veículos, contas e multiplayer/servidor.
+O lobby 3D aberto de Santa Aurora, Brasil, roda no Godot 4 e cobre a praça e o trecho de rua. A lanchonete e a boutique podem ser visitadas por dentro; loja de armas, mercado, farmácia e oficina são fachadas decorativas sem funcionamento ou interação. Inclui um personagem humanoide 3D realista, rigado e animado, com câmera em terceira pessoa. Fora do escopo: mapa de mundo aberto, veículos, contas e multiplayer/servidor.
 
 ## Composição e coordenadas
 
@@ -15,13 +15,14 @@ A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.
 | Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
 | Modas Santa Aurora | Boutique procedural própria, centrada em (21, 0, −20), com 22 × 14 m, fachada de vidro, toldo, letreiro e salão com araras, roupas 3D, expositores, caixa e provadores |
 | Entrada da boutique | Vão central frontal de 5,5 m, voltado para +Z/rua; vitrines, laterais e fundo bloqueiam a passagem; corredor central interno fica livre |
+| Loja de armas, mercado, farmácia e oficina | Fachadas cenográficas estáticas ao longo dos lados da rua; têm letreiros e vitrines, mas não têm interior acessível, estoque, menus ou interação |
 | Estacionamento | Asfalto com vagas marcadas atrás da lanchonete (Z ≈ −44 a −55) |
 
 ## Filtragem do BurgerPiz e colisão
 
 O GLB original tem 770 MeshInstances numa cena de ~408 × 27 × 270 m. O lobby agora mantém visíveis os meshes próximos a Santa Aurora, dentro de ±58 m, incluindo árvores, folhagem, luminárias e construções próximas, e oculta o cenário remoto. Os componentes em torno da lanchonete permanecem visíveis; um adorno periférico e os arbustos diante da entrada ficam ocultos. Malhas decorativas não geram colisão nem sombras dinâmicas caras; a colisão da BurgerPiz continua restrita à construção e ao mobiliário.
 
-A lanchonete mantém colisão estática trimesh, com recorte de porta e colisão para seu interior. A boutique usa colisores estruturais simples, paredes laterais e do fundo e painéis da vitrine; sua entrada central permanece aberta e a colisão não recobre a loja inteira com triângulos. Muros invisíveis nos limites do mundo impedem sair da área.
+A lanchonete mantém colisão estática trimesh, com recorte de porta e colisão para seu interior. A boutique usa colisores estruturais simples, paredes laterais e do fundo e painéis da vitrine; sua entrada central permanece aberta e a colisão não recobre a loja inteira com triângulos. As quatro fachadas extras são bloqueadas por colisores simples e não oferecem entradas. Muros invisíveis nos limites do mundo impedem sair da área.
 
 ## Controles
 
