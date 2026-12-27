@@ -1,10 +1,10 @@
 ; Engine configuration file.
-; Santa RP - Godot 4
+; santa-rp - Godot 4
 
 config_version=5
 
 [application]
-config/name="Santa RP"
+config/name="santa-rp"
 run/main_scene="res://scenes/main.tscn"
 config/description="Projeto de roleplay brasileiro em desenvolvimento."
 config/features=PackedStringArray("4.3", "GL Compatibility")
