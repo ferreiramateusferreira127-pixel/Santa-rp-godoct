@@ -2,11 +2,11 @@
 
 ## Escopo
 
-Lobby 3D procedural para Godot 4, em escala de bairro, com direção visual semi-realista e materiais PBR; evita a estética low-poly. A lanchonete BurgerPiz e a boutique existente são preservadas. Armaria, mercado, farmácia e oficina agora têm portas automáticas, interiores temáticos e iluminação. O personagem humanoide rigado, câmera de terceira pessoa, joystick em todas as direções e botão CORRER permanecem. Veículos, multiplayer e sistemas de RP ficam para etapas futuras.
+Lobby 3D procedural para Godot 4, em escala de bairro, com direção visual semi-realista e materiais PBR. A BurgerPiz permanece sem alteração de escala; a boutique, as quatro lojas, árvores de praça e postes/lixeiras foram ampliados. A praça agora conta com parque infantil grande; ao fundo há a recepção do Hotel Santa Aurora, com NPC humano que reproduz uma saudação falada em português brasileiro ao jogador que se aproxima. O personagem humanoide rigado, câmera de terceira pessoa, joystick em todas as direções e botão CORRER permanecem.
 
 ## Composição e coordenadas
 
-A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso do mundo mede 180 × 120 m. A rua passa pelo eixo X, ao longo de 180 m, centralizada em Z = −5 m e com 9 m de largura. Calçadas, meio-fio, faixa de pedestres, pintura viária e bueiros acompanham a extensão. A praça ao sul ganhou pavimentação de 54 × 37 m, faixa tátil e uma fonte procedural em pedra com bacia escalonada, anéis metálicos, água animada e jatos; a fonte usa geometria circular de alta resolução, não o GLB stylized preexistente.
+A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O piso do mundo mede 180 × 120 m. A rua passa pelo eixo X, ao longo de 180 m, centralizada em Z = −5 m e com 9 m de largura. Calçadas, meio-fio, faixa de pedestres, pintura viária e bueiros acompanham a extensão. A praça ocupa 60 × 50 m, com faixa tátil, fonte procedural em pedra e um parque infantil cercado de 28 × 18 m (balanços, escorregador, trepa-trepa e gangorra).
 
 | Elemento | Posição/uso |
 |---|---|
@@ -17,15 +17,18 @@ A cena está em `scripts/lobby_world.gd`, carregada por `scenes/main.tscn`. O pi
 | Mercado | Centro em (−43, 0, −18,1), com gôndolas, produtos, geladeira e caixa. |
 | Farmácia | Centro em (43, 0, −18,1), com prateleiras, caixas de medicamento, cruz e balcão. |
 | Oficina | Centro em (65, 0, −18,1), com elevadores, braços de serviço, pneus, bancada e ferramentas. |
+| Parque infantil | Área de segurança de 28 × 18 m na parte posterior da praça, com piso emborrachado, cercamento vazado, balanços duplos, escorregador, trepa-trepa e gangorra; peças altas têm colisões dedicadas. |
+| Hotel Santa Aurora | Recepção procedural em (−11,5, 0, 53), na faixa posterior da praça entre os dois edifícios preexistentes; fachada envidraçada, balcão e portas automáticas. NPC Ana usa o avatar humanoide existente e fala em áudio espacial pt-BR ao entrar na área de proximidade, com legenda simultânea. |
+| Edifícios do fundo | `Building_01` e `Building_02` foram ampliados 14% e receberam colisores sólidos no runtime para impedir atravessamento. |
 | Mobiliário urbano | Postes e lixeiras metálicas texturizados acompanham os dois lados da rua. Bancos da praça são preservados. |
 
-As quatro lojas novas são cascas de alvenaria com vãos envidraçados, duas folhas automáticas de vidro e colisores independentes nas paredes. Ao aproximar o jogador, as portas abrem; cada salão tem mobiliário e ambientação coerentes com o comércio. Não há ainda sistemas de compra, inventário, serviços ou interações de RP.
+As quatro lojas novas são cascas de alvenaria com vãos envidraçados, portas automáticas e colisores independentes; suas estruturas foram ampliadas em 15%, com interior e acesso preservados. A boutique original agora tem escala 1,18× (25,96 × 16,52 m no mundo). A BurgerPiz mantém escala, interior, colisão e acesso da revisão anterior. O hotel tem paredes/vidros com colisores próprios e entrada central que abre por proximidade. O NPC inicia a saudação gravada por TTS uma vez por visita ao lobby; o som é espacializado e não é apenas legenda.
 
 ## Direção visual e assets
 
-Mapas PBR 1K de reboco, tijolo e ladrilho de concreto enriquecem superfícies e pisos. Os modelos glTF do poste urbano e da lixeira metálica usam materiais/texturas de Poly Haven (CC0). A água da fonte usa o shader `assets/shaders/fountain_water.gdshader`; troncos e vegetação existentes continuam texturizados e com movimento suave. A malha stylized de fonte que já estava no repositório não é instanciada. Fontes e licença constam em `docs/ASSET_CREDITS.md`.
+Mapas PBR 1K de reboco, tijolo e ladrilho de concreto enriquecem superfícies e pisos. O parque usa pisos de segurança emborrachados e peças metálicas/madeira; poste e lixeira usam materiais/texturas Poly Haven (CC0). A água da fonte usa o shader `assets/shaders/fountain_water.gdshader`; árvores e vegetação continuam texturizadas e com movimento suave. A malha stylized de fonte que já estava no repositório não é instanciada. Fontes e licença constam em `docs/ASSET_CREDITS.md`.
 
-O GLB original do BurgerPiz é mantido: objetos próximos e vegetação adequada ao lote continuam visíveis, enquanto cenários remotos ou conflitantes são filtrados. Colisões foram preservadas e o vão de entrada da lanchonete permanece recortado. Bancos/cadeiras e seus apoios no chão foram mantidos. Não foram adicionadas árvores de pacotes de alto custo para reduzir o peso e o risco de desempenho em celulares.
+O GLB original do BurgerPiz é mantido: os modelos de fundo `Building_01`/`Building_02` são os únicos redimensionados explicitamente e recebem colisão por envelope; vegetação que cruzava o parque/hotel é filtrada para deixar a área livre. As colisões e o vão da lanchonete continuam intactos. Bancos/cadeiras e os controles móveis foram preservados.
 
 ## Controles preservados
 
@@ -33,7 +36,7 @@ No desktop, WASD move e Shift corre. No toque, o joystick global captura e acomp
 
 ## Testes e limitações
 
-Validado em Godot 4.7.2 headless. `tests/lobby_smoke_test.gd` verifica personagem, fonte, acessibilidade/colisão das lojas, mobiliário urbano, movimento, corrida, boutique, lanchonete e entrada automática do mercado. `tests/lobby_touch_test.gd` cobre toque, multitouch, direções do joystick, câmera e botão de corrida; `tests/lobby_character_test.gd` cobre rig, animação e câmera. A validação em aparelho Android e as medições de FPS/memória ainda não foram feitas.
+`tests/lobby_smoke_test.gd` verifica parque, hotel, reprodução do áudio no gatilho, colisões dos dois edifícios, lanchonete, lojas e movimento. `tests/lobby_touch_test.gd` cobre toque, multitouch, direções do joystick, câmera e botão de corrida; `tests/lobby_character_test.gd` cobre rig, animação e câmera. O projeto é importado/testado em Godot 4.7.2 headless; Android real e medições de FPS/memória não foram testados nesta revisão.
 
 ## Próxima etapa
 

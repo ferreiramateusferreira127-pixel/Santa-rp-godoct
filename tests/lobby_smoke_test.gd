@@ -22,14 +22,24 @@ func run_tests() -> void:
 	var pharmacy := lobby.get_node_or_null("FarmaciaSantaAurora") as Node3D
 	var workshop := lobby.get_node_or_null("OficinaSantaAurora") as Node3D
 	var fountain := lobby.get_node_or_null("PracaCentralFountain") as Node3D
+	var playground := lobby.get_node_or_null("SantaAuroraPlayground") as Node3D
+	var hotel := lobby.get_node_or_null("HotelSantaAurora") as Node3D
+	var receptionist := lobby.get_node_or_null("HotelSantaAurora/HotelReceptionist") as Area3D
 	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
 	_check(restaurant != null and store != null, "lanchonete e boutique carregadas")
+	_check(restaurant != null and restaurant.scale.is_equal_approx(Vector3.ONE), "BurgerPiz preservada na escala original")
 	_check(armory != null and market != null and pharmacy != null and workshop != null, "loja de armas, mercado, farmácia e oficina aparecem na cidade")
 	_check(fountain != null and fountain.get_node_or_null("BasinWater") is MeshInstance3D and fountain.find_children("OuterJet_*", "MeshInstance3D", true, false).size() == 8, "fonte da praça tem água animada e oito jatos")
 	_check(lobby.get_node_or_null("AsphaltRoad") is MeshInstance3D and lobby.get_node_or_null("ExpandedPlazaPaving") is MeshInstance3D, "rua ampliada e praça expandida carregadas")
+	_check(playground != null and playground.get_node_or_null("PlaygroundSafetySurface") is MeshInstance3D and playground.get_node_or_null("SlideRamp") is MeshInstance3D and playground.get_node_or_null("SwingSeat_-8") is MeshInstance3D and playground.get_node_or_null("SeesawBoard") is MeshInstance3D, "parque amplo inclui balanços, escorregador e gangorra")
+	_check(playground != null and playground.get_node_or_null("PlaygroundEquipmentCollision") is StaticBody3D and (playground.get_node("PlaygroundEquipmentCollision") as StaticBody3D).get_child_count() >= 40, "equipamentos e cercamento do parque têm colisões próprias")
+	_check(hotel != null and hotel.get_node_or_null("HotelReceptionStructureCollision") is StaticBody3D and receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar") != null, "hotel tem recepção construída e NPC humano")
+	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
+	_check(hotel_voice != null and hotel_voice.stream != null and hotel_voice.max_distance >= 18.0 and receptionist.get_node_or_null("ReceptionistGreetingSubtitle") is Label3D, "NPC tem voz 3D audível e legenda sincronizada")
+	_check(lobby.get_node_or_null("BackPlazaBuildingCollision_Building_01") is StaticBody3D and lobby.get_node_or_null("BackPlazaBuildingCollision_Building_02") is StaticBody3D, "os dois edifícios ao fundo agora bloqueiam a passagem")
 
 	var accessible_shops_are_complete := true
 	for building in [armory, market, pharmacy, workshop]:
@@ -43,7 +53,7 @@ func run_tests() -> void:
 	var store_floor := lobby.get_node_or_null("ModasSantaAurora/StoreFloor") as MeshInstance3D
 	var store_floor_mesh := store_floor.mesh as BoxMesh if store_floor != null else null
 	_check(store != null and store.name == "ModasSantaAurora", "loja antiga substituída por uma boutique diferente")
-	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 22.0 and store_floor_mesh.size.z >= 14.0, "boutique nova tem piso amplo de 22 × 14 m")
+	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 22.0 and store_floor_mesh.size.z >= 14.0 and store.scale.x >= 1.17, "boutique ampla cresce sem perder o interior acessível")
 	_check(lobby.get_node_or_null("ModasSantaAurora/StoreName") is Label3D and lobby.get_node_or_null("ModasSantaAurora/Garment_1_6") is MeshInstance3D, "fachada identificada e interior com roupas 3D")
 	var street_lamps := lobby.find_children("PolyHavenStreetlight_*", "Node3D", false, false)
 	var bins := lobby.find_children("PolyHavenMetalTrashCan_*", "Node3D", false, false)
@@ -133,22 +143,40 @@ func run_tests() -> void:
 
 	var upright := true
 	for lamp in street_lamps:
-		var basis := (lamp as Node3D).global_transform.basis
+		var basis := (lamp as Node3D).global_transform.basis.orthonormalized()
 		if absf(basis.y.dot(Vector3.UP) - 1.0) > 0.001:
 			upright = false
 	_check(upright, "postes retos (sem inclinação)")
 
 	# Aproximação ao mercado abre a folha automática e permite atravessar o vão.
 	if market != null:
-		var market_entry := await _walk_north(player, Vector3(-43.0, 0.08, -9.5), 95)
-		_check(market_entry < -15.0, "jogador atravessa a porta automática do mercado (z=%.2f)" % market_entry)
-		var left_door := market.get_node("AutomaticDoor_-1") as Node3D
-		var right_door := market.get_node("AutomaticDoor_1") as Node3D
-		_check(absf(left_door.rotation.y) > 0.4 or absf(right_door.rotation.y) > 0.4, "porta do mercado abre ao aproximar")
+			var market_entry := await _walk_north(player, Vector3(-43.0, 0.08, -9.5), 95)
+			_check(market_entry < -15.0, "jogador atravessa a porta automática do mercado (z=%.2f)" % market_entry)
+			var left_door := market.get_node("AutomaticDoor_-1") as Node3D
+			var right_door := market.get_node("AutomaticDoor_1") as Node3D
+			_check(absf(left_door.rotation.y) > 0.4 or absf(right_door.rotation.y) > 0.4, "porta do mercado abre ao aproximar")
+
+	# A bounding collision now prevents walking into either rear building.
+	var first_building_stop := await _walk_east(player, Vector3(15.0, 0.08, 55.5), 60)
+	_check(first_building_stop < 17.3, "prédio Building_01 bloqueia o jogador (x=%.2f)" % first_building_stop)
+	var second_building_stop := await _walk_east(player, Vector3(-58.0, 0.08, 55.5), 60)
+	_check(second_building_stop < -55.7, "prédio Building_02 bloqueia o jogador (x=%.2f)" % second_building_stop)
+
+	# Ao se aproximar da recepção, o áudio toca de verdade e a legenda aparece junto.
+	player.global_position = Vector3(-11.5, 0.08, 45.5)
+	player.velocity = Vector3.ZERO
+	for _frame in range(4):
+		await physics_frame
+	_check(hotel_voice != null and hotel_voice.playing, "recepcionista inicia a fala em áudio ao receber o jogador")
+	_check(receptionist != null and (receptionist.get_node("ReceptionistGreetingSubtitle") as Label3D).visible, "legenda da saudação acompanha a fala")
 
 	print("LOBBY_SMOKE_RESULT failures=%d visible_restaurant_meshes=%d/%d" % [failures, visible_meshes, source_meshes.size()])
+	if hotel_voice != null:
+		hotel_voice.stop()
+		hotel_voice.stream = null
 	lobby.queue_free()
-	await process_frame
+	for _frame in range(2):
+		await process_frame
 	quit(1 if failures > 0 else 0)
 
 func _walk_north(player: CharacterBody3D, at: Vector3, frames: int, yaw: float = 0.0) -> float:
@@ -162,6 +190,18 @@ func _walk_north(player: CharacterBody3D, at: Vector3, frames: int, yaw: float =
 		await physics_frame
 	Input.action_release("move_forward")
 	return player.global_position.z
+
+func _walk_east(player: CharacterBody3D, at: Vector3, frames: int) -> float:
+	player.global_position = at
+	player.rotation.y = -PI * 0.5
+	player.velocity = Vector3.ZERO
+	for _frame in range(3):
+		await physics_frame
+	Input.action_press("move_forward")
+	for _frame in range(frames):
+		await physics_frame
+	Input.action_release("move_forward")
+	return player.global_position.x
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

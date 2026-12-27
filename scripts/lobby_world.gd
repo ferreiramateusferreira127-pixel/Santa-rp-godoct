@@ -10,6 +10,8 @@ const RESTAURANT_SCENE: PackedScene = preload("res://assets/modelos/lanchonete_b
 const STREET_LAMP_SCENE: PackedScene = preload("res://assets/modelos/polyhaven/street_lamp_01/street_lamp_01_1k.gltf")
 const TRASH_CAN_SCENE: PackedScene = preload("res://assets/modelos/polyhaven/metal_trash_can/metal_trash_can_1k.gltf")
 const RUN_ICON: Texture2D = preload("res://assets/ui/run.svg")
+const HOTEL_GREETING_AUDIO: AudioStreamWAV = preload("res://assets/audio/recepcionista_hotel.wav")
+const NPC_AVATAR_SCENE: PackedScene = preload("res://assets/modelos/avatar_santa_rp_animated.glb")
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -29,6 +31,9 @@ const CONCRETE_TILES_NORMAL: Texture2D = preload("res://assets/texturas/concrete
 const CONCRETE_TILES_ROUGH: Texture2D = preload("res://assets/texturas/concrete_tiles_rough_1k.jpg")
 const WORLD_WIDTH := 180.0
 const WORLD_DEPTH := 120.0
+const BOUTIQUE_SCALE := 1.18
+const STOREFRONT_SCALE := 1.15
+const BACK_BUILDING_SCALE := 1.14
 
 const STREET_CENTER_Z := -5.0
 const STREET_WIDTH := 9.0
@@ -38,9 +43,11 @@ const NORTH_SIDEWALK_DEPTH := 3.0
 # Fachadas ficam rente à calçada norte; interiores ficam ao norte da fachada.
 const RESTAURANT_ORIGIN := Vector3(-21.0, 0.0, -38.44)
 const STORE_ORIGIN := Vector3(21.0, 0.0, -20.0)
-const STORE_WORLD_BOUNDS := AABB(Vector3(9.0, -1.0, -29.0), Vector3(24.0, 18.0, 18.0))
-const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -17.5), Vector3(6.4, 20.0, 13.0))
+const STORE_WORLD_BOUNDS := AABB(Vector3(7.0, -1.0, -29.0), Vector3(28.0, 18.0, 20.0))
+const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -22.0), Vector3(6.4, 20.0, 14.0))
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
+const PLAYGROUND_CLEARANCE := AABB(Vector3(-15.5, -2.0, 28.0), Vector3(31.0, 20.0, 23.0))
+const HOTEL_CLEARANCE := AABB(Vector3(-21.0, -2.0, 44.5), Vector3(19.0, 22.0, 15.0))
 const EXTRA_STOREFRONT_CLEARANCES: Array[AABB] = [
 	AABB(Vector3(-57.0, -2.0, -25.0), Vector3(18.0, 22.0, 15.0)),
 	AABB(Vector3(35.0, -2.0, -25.0), Vector3(19.0, 22.0, 15.0)),
@@ -60,6 +67,9 @@ var _lamp_material: StandardMaterial3D
 var _bark_material: StandardMaterial3D
 var _player: CharacterBody3D
 var _swing_door_pivots: Array[Node3D] = []
+var _hotel_greeting_player: AudioStreamPlayer3D
+var _hotel_subtitle: Label3D
+var _hotel_greeted := false
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
@@ -78,6 +88,7 @@ func _ready() -> void:
 	_build_ground_and_street()
 	_build_plaza_details()
 	_place_shops()
+	_build_hotel_reception()
 	_build_urban_furniture()
 	_build_jacarandas()
 	_build_hud()
@@ -181,8 +192,9 @@ func _build_plaza_details() -> void:
 	var plaza_tiles := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 3.5, 0.92)
 	plaza_tiles.roughness_texture = CONCRETE_TILES_ROUGH
 	plaza_tiles.albedo_color = Color(0.82, 0.84, 0.81)
-	_add_plane("ExpandedPlazaPaving", Vector3(0.0, 0.006, 19.5), Vector2(54.0, 37.0), plaza_tiles)
+	_add_plane("ExpandedPlazaPaving", Vector3(0.0, 0.006, 25.0), Vector2(60.0, 50.0), plaza_tiles)
 	_build_fountain(Vector3(0.0, 0.0, 24.0))
+	_build_playground()
 	# A tactile strip guides pedestrians from the plaza toward the crossing.
 	var tactile_material := _solid_material(Color(0.67, 0.49, 0.25), 0.92)
 	for index in range(0, 6):
@@ -193,9 +205,9 @@ func _build_plaza_details() -> void:
 	# Subtle plaza bands break up the large paved area without obstructing movement.
 	var dark_paver := _solid_material(Color(0.43, 0.47, 0.45), 0.96)
 	for side in [-1.0, 1.0]:
-		_add_box("PlazaInset_%d" % int(side), Vector3(side * 16.0, 0.008, 10.5), Vector3(0.12, 0.018, 22.0), dark_paver, false)
-	for x in [-24.0, 24.0]:
-		_add_box("PlazaEdgeInset_%d" % int(x), Vector3(x, 0.008, 10.5), Vector3(0.12, 0.018, 22.0), dark_paver, false)
+		_add_box("PlazaInset_%d" % int(side), Vector3(side * 16.0, 0.008, 25.0), Vector3(0.12, 0.018, 44.0), dark_paver, false)
+	for x in [-28.0, 28.0]:
+		_add_box("PlazaEdgeInset_%d" % int(x), Vector3(x, 0.008, 25.0), Vector3(0.12, 0.018, 44.0), dark_paver, false)
 
 	for x in [-4.5, 4.5]:
 		_add_box("CrosswalkBollard_%d" % int(x), Vector3(x, 0.52, 1.6), Vector3(0.22, 1.04, 0.22), _metal_material, true, true)
@@ -263,12 +275,115 @@ func _build_fountain(at: Vector3) -> void:
 		_add_sphere(fountain, "ApronLantern_%d" % lamp_index, lamp_at + Vector3(0.0, 0.43, 0.0), 0.11, brass)
 	print("Fountain built: 72-segment basin, animated PBR water and eight jets")
 
+func _build_playground() -> void:
+	var park := Node3D.new()
+	park.name = "SantaAuroraPlayground"
+	add_child(park)
+	var rubber := _solid_material(Color(0.16, 0.25, 0.25), 0.96)
+	var blue_rubber := _solid_material(Color(0.22, 0.37, 0.42), 0.96)
+	var clay_rubber := _solid_material(Color(0.47, 0.30, 0.23), 0.96)
+	var steel := _solid_material(Color(0.12, 0.18, 0.19), 0.46)
+	var timber := _solid_material(Color(0.40, 0.25, 0.15), 0.78)
+	var safety_body := StaticBody3D.new()
+	safety_body.name = "PlaygroundEquipmentCollision"
+	park.add_child(safety_body)
+	_add_box_to(park, "PlaygroundSafetySurface", Vector3(0.0, 0.055, 39.0), Vector3(28.0, 0.08, 18.0), rubber, false)
+	_add_box_to(park, "PlaygroundBlueZone", Vector3(-7.0, 0.105, 39.0), Vector3(13.8, 0.025, 17.65), blue_rubber, false)
+	_add_box_to(park, "PlaygroundClayZone", Vector3(7.0, 0.105, 39.0), Vector3(13.8, 0.025, 17.65), clay_rubber, false)
+
+	# Cercamento baixo e vazado deixa a entrada sul livre e mantém o parque separado da fonte.
+	for x in range(-14, 15, 2):
+			for z in [30.0, 48.0]:
+				if z == 30.0 and absf(float(x)) < 3.0:
+					continue
+				_add_park_box(park, safety_body, "FencePost_%d_%d" % [x, int(z)], Vector3(float(x), 0.55, z), Vector3(0.12, 1.1, 0.12), steel)
+				if x < 14:
+					_add_park_box(park, safety_body, "FenceRailLower_%d_%d" % [x, int(z)], Vector3(float(x) + 1.0, 0.4, z), Vector3(1.9, 0.09, 0.09), steel)
+					_add_park_box(park, safety_body, "FenceRailUpper_%d_%d" % [x, int(z)], Vector3(float(x) + 1.0, 0.98, z), Vector3(1.9, 0.09, 0.09), steel)
+	for side in [-1.0, 1.0]:
+		for z in range(32, 49, 2):
+			_add_park_box(park, safety_body, "FenceSidePost_%d_%d" % [int(side), z], Vector3(side * 14.0, 0.55, float(z)), Vector3(0.12, 1.1, 0.12), steel)
+			_add_park_box(park, safety_body, "FenceSideRail_%d_%d" % [int(side), z], Vector3(side * 14.0, 0.68, float(z) + 1.0), Vector3(0.09, 0.09, 1.9), steel)
+
+	# Balanços duplos, com quadro metálico, correntes e assentos com colisão.
+	for frame_x in [-10.0, -4.0]:
+		_add_park_beam(park, safety_body, "SwingBraceA_%d" % int(frame_x), Vector3(frame_x, 0.12, 37.7), Vector3(frame_x, 4.8, 39.0), 0.09, steel)
+		_add_park_beam(park, safety_body, "SwingBraceB_%d" % int(frame_x), Vector3(frame_x, 0.12, 40.3), Vector3(frame_x, 4.8, 39.0), 0.09, steel)
+	_add_park_beam(park, safety_body, "SwingTopBar", Vector3(-10.0, 4.8, 39.0), Vector3(-4.0, 4.8, 39.0), 0.11, steel)
+	for seat_x in [-8.0, -6.0]:
+		for chain_z in [38.78, 39.22]:
+			_add_park_beam(park, safety_body, "SwingChain_%d_%d" % [int(seat_x), int(chain_z * 10.0)], Vector3(seat_x, 4.48, chain_z), Vector3(seat_x, 1.28, chain_z), 0.025, steel)
+		_add_park_box(park, safety_body, "SwingSeat_%d" % int(seat_x), Vector3(seat_x, 1.17, 39.0), Vector3(0.95, 0.16, 0.48), timber)
+
+	# Torre de escorregador com plataforma, escada, corrimãos e rampa inclinada.
+	for x in [4.2, 7.8]:
+		for z in [37.8, 40.2]:
+			_add_park_box(park, safety_body, "SlideTowerPost_%d_%d" % [int(x * 10.0), int(z * 10.0)], Vector3(x, 1.0, z), Vector3(0.16, 2.0, 0.16), steel)
+	_add_park_box(park, safety_body, "SlidePlatform", Vector3(6.0, 2.02, 39.0), Vector3(3.8, 0.18, 3.0), timber)
+	_add_park_box(park, safety_body, "SlideRamp", Vector3(6.0, 1.02, 41.8), Vector3(1.55, 0.16, 4.6), blue_rubber, Vector3(deg_to_rad(25.0), 0.0, 0.0))
+	for x in [5.05, 6.95]:
+		_add_park_beam(park, safety_body, "SlideHandrail_%d" % int(x * 10.0), Vector3(x, 2.22, 40.0), Vector3(x, 0.16, 43.7), 0.07, steel)
+	for step in range(4):
+		var stair_y := 0.34 + float(step) * 0.43
+		var stair_z := 40.0 - float(step) * 0.54
+		_add_park_box(park, safety_body, "SlideStair_%d" % step, Vector3(8.65, stair_y, stair_z), Vector3(0.95, 0.14, 0.58), timber)
+	for x in [8.2, 9.1]:
+		_add_park_beam(park, safety_body, "SlideStairRail_%d" % int(x * 10.0), Vector3(x, 0.25, 40.0), Vector3(x, 2.1, 38.2), 0.055, steel)
+
+	# Trepa-trepa baixo com degraus e barras de apoio arredondadas.
+	for x in [-2.1, 2.1]:
+		for z in [44.1, 46.9]:
+			_add_park_box(park, safety_body, "ClimberPost_%d_%d" % [int(x * 10.0), int(z * 10.0)], Vector3(x, 1.3, z), Vector3(0.14, 2.6, 0.14), steel)
+	for z in [44.1, 46.9]:
+		_add_park_beam(park, safety_body, "ClimberTopRail_%d" % int(z * 10.0), Vector3(-2.1, 2.55, z), Vector3(2.1, 2.55, z), 0.07, steel)
+	for rung in range(1, 6):
+		_add_park_beam(park, safety_body, "ClimberRung_%d" % rung, Vector3(-2.0, float(rung) * 0.38, 44.2), Vector3(2.0, float(rung) * 0.38, 44.2), 0.035, steel)
+
+	# Gangorra de madeira com fulcro robusto, posicionada longe da entrada e da fonte.
+	_add_park_beam(park, safety_body, "SeesawFulcrum", Vector3(0.0, 0.18, 33.8), Vector3(0.0, 0.92, 33.8), 0.16, steel)
+	_add_park_box(park, safety_body, "SeesawBoard", Vector3(0.0, 0.94, 33.8), Vector3(4.7, 0.16, 0.42), timber, Vector3(0.0, 0.0, deg_to_rad(-4.0)))
+	for side in [-1.0, 1.0]:
+		_add_park_box(park, safety_body, "SeesawSeat_%d" % int(side), Vector3(side * 2.0, 1.08, 33.8), Vector3(0.6, 0.12, 0.62), steel)
+		_add_park_beam(park, safety_body, "SeesawHandle_%d" % int(side), Vector3(side * 2.0, 1.12, 33.8), Vector3(side * 2.0, 1.55, 33.8), 0.035, steel)
+	print("Playground built: fenced 28 x 18 m play area with swings, slide, climber and seesaw")
+
+func _add_park_box(parent: Node3D, collision_body: StaticBody3D, node_name: String, at: Vector3, size: Vector3, material: Material, angles: Vector3 = Vector3.ZERO) -> void:
+	var mesh_instance := _add_box_to(parent, node_name, at, size, material, true)
+	mesh_instance.rotation = angles
+	var collision := CollisionShape3D.new()
+	collision.name = node_name + "Collision"
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	collision.position = at
+	collision.rotation = angles
+	collision_body.add_child(collision)
+
+func _add_park_beam(parent: Node3D, collision_body: StaticBody3D, node_name: String, start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
+	var direction := finish - start
+	if direction.length() < 0.001:
+		return
+	var center := (start + finish) * 0.5
+	var orientation := Quaternion(Vector3.UP, direction.normalized())
+	var beam := _add_cylinder(parent, node_name, center, radius, radius, direction.length(), 24, material)
+	beam.quaternion = orientation
+	var collision := CollisionShape3D.new()
+	collision.name = node_name + "Collision"
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = direction.length()
+	collision.shape = shape
+	collision.position = center
+	collision.quaternion = orientation
+	collision_body.add_child(collision)
+
 func _place_shops() -> void:
 	var restaurant := RESTAURANT_SCENE.instantiate() as Node3D
 	restaurant.name = "BurgerPizRestaurant"
 	restaurant.position = RESTAURANT_ORIGIN
 	add_child(restaurant)
 	var visible_meshes := _trim_burgerpiz_to_restaurant(restaurant)
+	_add_back_building_collisions(restaurant)
 	var restaurant_tris := _add_trimesh_collision(restaurant, RESTAURANT_DOORWAY, "RestaurantCollision")
 
 	var store_parts := _build_boutique()
@@ -280,10 +395,146 @@ func _place_shops() -> void:
 	_build_storefront("OficinaSantaAurora", "OFICINA", "AUTO CENTER", Vector3(65.0, 0.0, -18.1), Color(0.51, 0.56, 0.55), Color(0.24, 0.34, 0.40), "oficina")
 	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d; four accessible furnished shops" % [visible_meshes, restaurant_tris, store_parts])
 
+func _build_hotel_reception() -> void:
+	var hotel := Node3D.new()
+	hotel.name = "HotelSantaAurora"
+	hotel.position = Vector3(-11.5, 0.0, 53.0)
+	hotel.rotation.y = PI
+	hotel.scale = Vector3.ONE * 1.08
+	add_child(hotel)
+	var wall := _textured_material(PAINTED_PLASTER_DIFF, PAINTED_PLASTER_NORMAL, 1.35, 0.91)
+	wall.roughness_texture = PAINTED_PLASTER_ROUGH
+	wall.albedo_color = Color(0.72, 0.69, 0.59)
+	var stone := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 2.5, 0.9)
+	stone.roughness_texture = CONCRETE_TILES_ROUGH
+	var wood := _solid_material(Color(0.27, 0.16, 0.10), 0.7)
+	var brass := _solid_material(Color(0.61, 0.43, 0.21), 0.34)
+	var green := _solid_material(Color(0.08, 0.23, 0.20), 0.58)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.45, 0.70, 0.72, 0.28)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.16
+	glass.metallic = 0.1
+	var structure := StaticBody3D.new()
+	structure.name = "HotelReceptionStructureCollision"
+	hotel.add_child(structure)
+	_add_box_to(hotel, "HotelLobbyFloor", Vector3(0.0, 0.045, 0.0), Vector3(16.0, 0.09, 10.0), stone, false)
+	_add_box_to(hotel, "HotelRoof", Vector3(0.0, 6.2, 0.0), Vector3(16.6, 0.35, 10.6), green, true)
+	_add_box_to(hotel, "HotelBackWall", Vector3(0.0, 3.1, -4.8), Vector3(16.0, 6.2, 0.4), wall, true)
+	_add_box_to(hotel, "HotelLeftWall", Vector3(-7.8, 3.1, 0.0), Vector3(0.4, 6.2, 9.6), wall, true)
+	_add_box_to(hotel, "HotelRightWall", Vector3(7.8, 3.1, 0.0), Vector3(0.4, 6.2, 9.6), wall, true)
+	_store_collision_box(structure, "HotelBackWallShape", Vector3(0.0, 3.1, -4.8), Vector3(16.0, 6.2, 0.4))
+	_store_collision_box(structure, "HotelLeftWallShape", Vector3(-7.8, 3.1, 0.0), Vector3(0.4, 6.2, 9.6))
+	_store_collision_box(structure, "HotelRightWallShape", Vector3(7.8, 3.1, 0.0), Vector3(0.4, 6.2, 9.6))
+
+	# Fachada de hotel com vitrine envidraçada, pórtico e vão central acessível.
+	for side in [-1.0, 1.0]:
+		var window_x: float = side * 4.35
+		_add_box_to(hotel, "HotelFrontPier_%d" % int(side), Vector3(side * 6.95, 2.85, 4.8), Vector3(1.7, 5.7, 0.42), wall, true)
+		_store_collision_box(structure, "HotelFrontPierShape_%d" % int(side), Vector3(side * 6.95, 2.85, 4.8), Vector3(1.7, 5.7, 0.42))
+		_add_box_to(hotel, "HotelWindowGlass_%d" % int(side), Vector3(window_x, 2.75, 4.82), Vector3(3.25, 3.25, 0.06), glass, false)
+		_store_collision_box(structure, "HotelWindowShape_%d" % int(side), Vector3(window_x, 2.75, 4.82), Vector3(3.25, 3.25, 0.12))
+		_add_box_to(hotel, "HotelWindowSill_%d" % int(side), Vector3(window_x, 0.67, 4.8), Vector3(3.45, 1.25, 0.42), wall, true)
+		_store_collision_box(structure, "HotelWindowSillShape_%d" % int(side), Vector3(window_x, 0.67, 4.8), Vector3(3.45, 1.25, 0.42))
+		_add_box_to(hotel, "HotelWindowHeader_%d" % int(side), Vector3(window_x, 4.82, 4.8), Vector3(3.45, 1.2, 0.42), wall, true)
+		_store_collision_box(structure, "HotelWindowHeaderShape_%d" % int(side), Vector3(window_x, 4.82, 4.8), Vector3(3.45, 1.2, 0.42))
+		_add_box_to(hotel, "HotelWindowTrim_%d" % int(side), Vector3(window_x, 2.75, 5.05), Vector3(3.55, 0.09, 0.07), brass, false)
+		_add_box_to(hotel, "HotelDoorJamb_%d" % int(side), Vector3(side * 1.88, 1.45, 4.82), Vector3(0.22, 2.9, 0.4), brass, true)
+		_store_collision_box(structure, "HotelDoorJambShape_%d" % int(side), Vector3(side * 1.88, 1.45, 4.82), Vector3(0.22, 2.9, 0.4))
+		var hinge := AnimatableBody3D.new()
+		hinge.name = "HotelAutomaticDoor_%d" % int(side)
+		hinge.sync_to_physics = true
+		hinge.position = Vector3(side * 0.9, 0.0, 4.82)
+		hinge.set_meta("open_angle", PI * 0.5 * -side)
+		var leaf_center := Vector3(-side * 0.82, 1.34, 0.0)
+		_add_box_to(hinge, "HotelTemperedGlassDoor", leaf_center, Vector3(1.58, 2.65, 0.1), glass, false)
+		var door_collision := CollisionShape3D.new()
+		var door_shape := BoxShape3D.new()
+		door_shape.size = Vector3(1.58, 2.65, 0.1)
+		door_collision.shape = door_shape
+		door_collision.position = leaf_center
+		hinge.add_child(door_collision)
+		hotel.add_child(hinge)
+		_swing_door_pivots.append(hinge)
+	_add_box_to(hotel, "HotelDoorHeader", Vector3(0.0, 4.82, 4.8), Vector3(3.85, 1.2, 0.42), wall, true)
+	_store_collision_box(structure, "HotelDoorHeaderShape", Vector3(0.0, 4.82, 4.8), Vector3(3.85, 1.2, 0.42))
+	_add_box_to(hotel, "HotelSignBand", Vector3(0.0, 5.83, 5.0), Vector3(11.2, 1.15, 0.35), green, false)
+	_add_boutique_label(hotel, "HotelName", "HOTEL SANTA AURORA", Vector3(0.0, 5.83, 5.21), 34, Color(0.96, 0.86, 0.62))
+	_add_box_to(hotel, "HotelCanopy", Vector3(0.0, 4.22, 5.45), Vector3(7.0, 0.18, 1.15), brass, false)
+	_add_box_to(hotel, "HotelReceptionCounter", Vector3(0.0, 0.58, -1.65), Vector3(5.8, 1.16, 1.15), wood, false)
+	_add_box_to(hotel, "HotelReceptionCounterTop", Vector3(0.0, 1.2, -1.65), Vector3(6.0, 0.12, 1.3), brass, false)
+	_add_box_to(hotel, "HotelReceptionDeskInset", Vector3(0.0, 0.83, -1.02), Vector3(4.8, 0.34, 0.08), green, false)
+	_add_box_to(hotel, "HotelLobbyRug", Vector3(0.0, 0.03, -3.1), Vector3(7.8, 0.025, 2.3), green, false)
+	_add_box_to(hotel, "HotelExteriorWalk", Vector3(0.0, 0.025, 6.0), Vector3(5.5, 0.05, 2.0), stone, false)
+	_add_interior_light("HotelReceptionWarmLight", Vector3(-11.5, 4.6, 53.0), 15.0)
+
+	var receptionist := Area3D.new()
+	receptionist.name = "HotelReceptionist"
+	receptionist.position = Vector3(0.0, 0.0, 0.5)
+	receptionist.collision_layer = 0
+	receptionist.collision_mask = 1
+	receptionist.monitoring = true
+	var proximity := CollisionShape3D.new()
+	proximity.name = "GreetingRange"
+	var proximity_shape := SphereShape3D.new()
+	proximity_shape.radius = 9.0
+	proximity.shape = proximity_shape
+	proximity.position.y = 1.0
+	receptionist.add_child(proximity)
+	var avatar := NPC_AVATAR_SCENE.instantiate() as Node3D
+	avatar.name = "ReceptionistAvatar"
+	avatar.scale = Vector3.ONE * 1.56
+	avatar.rotation.y = -PI * 0.5
+	receptionist.add_child(avatar)
+	var animations := avatar.find_children("*", "AnimationPlayer", true, false)
+	if not animations.is_empty():
+		var animation_player := animations[0] as AnimationPlayer
+		if animation_player.has_animation("walk"):
+			animation_player.play("walk")
+			animation_player.seek(1.0, true)
+			animation_player.pause()
+	_hotel_subtitle = Label3D.new()
+	_hotel_subtitle.name = "ReceptionistGreetingSubtitle"
+	_hotel_subtitle.text = "Olá, seja muito bem-vindo ao Hotel Santa Aurora!\nEu sou a Ana, recepcionista."
+	_hotel_subtitle.font_size = 23
+	_hotel_subtitle.pixel_size = 0.009
+	_hotel_subtitle.position = Vector3(0.0, 2.45, 0.5)
+	_hotel_subtitle.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hotel_subtitle.modulate = Color(1.0, 0.96, 0.83)
+	_hotel_subtitle.outline_size = 6
+	_hotel_subtitle.outline_modulate = Color(0.04, 0.08, 0.07)
+	_hotel_subtitle.visible = false
+	receptionist.add_child(_hotel_subtitle)
+	_hotel_greeting_player = AudioStreamPlayer3D.new()
+	_hotel_greeting_player.name = "HotelReceptionistVoice"
+	_hotel_greeting_player.stream = HOTEL_GREETING_AUDIO
+	_hotel_greeting_player.position = Vector3(0.0, 1.55, 0.5)
+	_hotel_greeting_player.volume_db = -1.0
+	_hotel_greeting_player.unit_size = 6.0
+	_hotel_greeting_player.max_distance = 20.0
+	_hotel_greeting_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_hotel_greeting_player.finished.connect(_on_hotel_greeting_finished)
+	receptionist.add_child(_hotel_greeting_player)
+	receptionist.body_entered.connect(_on_hotel_reception_body_entered)
+	hotel.add_child(receptionist)
+	print("Hotel reception built at rear plaza with human NPC, proximity greeting and Brazilian Portuguese audio")
+
+func _on_hotel_reception_body_entered(body: Node3D) -> void:
+	if body != _player or _hotel_greeted or _hotel_greeting_player == null:
+		return
+	_hotel_greeted = true
+	_hotel_subtitle.visible = true
+	_hotel_greeting_player.play()
+
+func _on_hotel_greeting_finished() -> void:
+	if is_instance_valid(_hotel_subtitle):
+		_hotel_subtitle.visible = false
+
 func _build_storefront(node_name: String, main_sign: String, sub_sign: String, at: Vector3, wall_color: Color, accent_color: Color, kind: String) -> void:
 	var building := Node3D.new()
 	building.name = node_name
 	building.position = at
+	building.scale = Vector3.ONE * STOREFRONT_SCALE
 	add_child(building)
 	var wall := _textured_material(PAINTED_PLASTER_DIFF, PAINTED_PLASTER_NORMAL, 1.2, 0.9)
 	wall.roughness_texture = PAINTED_PLASTER_ROUGH
@@ -427,6 +678,7 @@ func _build_boutique() -> int:
 	var shop := Node3D.new()
 	shop.name = "ModasSantaAurora"
 	shop.position = STORE_ORIGIN
+	shop.scale = Vector3.ONE * BOUTIQUE_SCALE
 	add_child(shop)
 	var wall := _solid_material(Color(0.79, 0.70, 0.57), 0.88)
 	var teal := _solid_material(Color(0.055, 0.25, 0.24), 0.62)
@@ -537,12 +789,14 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 		var world_bounds: AABB = mesh_instance.global_transform * mesh_instance.mesh.get_aabb()
 		var outside_new_store := not world_bounds.intersects(STORE_WORLD_BOUNDS)
 		var outside_store_approach := not world_bounds.intersects(STORE_ENTRY_CLEARANCE)
+		var outside_playground := not world_bounds.intersects(PLAYGROUND_CLEARANCE)
+		var outside_hotel := not world_bounds.intersects(HOTEL_CLEARANCE)
 		var outside_extra_storefronts := true
 		for clearance in EXTRA_STOREFRONT_CLEARANCES:
 			if world_bounds.intersects(clearance):
 				outside_extra_storefronts = false
 				break
-		var scenery_allowed := within_city and outside_new_store and outside_extra_storefronts and not is_disallowed
+		var scenery_allowed := within_city and outside_new_store and outside_extra_storefronts and outside_playground and outside_hotel and not is_disallowed
 		mesh_instance.visible = scenery_allowed and (not is_decorative or outside_store_approach)
 		mesh_instance.set_meta("lobby_collision", in_building_block and not is_decorative)
 		var casts_lobby_shadow := in_building_block and (lower_name.contains("wall") or lower_name.contains("roof") or lower_name.contains("plaster") or lower_name.contains("burgerpiz"))
@@ -550,6 +804,29 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 		if mesh_instance.visible:
 			kept += 1
 	return kept
+
+func _add_back_building_collisions(model_root: Node3D) -> void:
+	for building_name in ["Building_01", "Building_02"]:
+		var building := model_root.find_child(building_name, true, false) as Node3D
+		if building == null:
+			push_warning("Back-of-plaza model not found: " + building_name)
+			continue
+		building.scale = building.scale * BACK_BUILDING_SCALE
+		var bounds := _world_visible_bounds(building)
+		if bounds.size == Vector3.ZERO:
+			push_warning("No visible geometry for back-of-plaza model: " + building_name)
+			continue
+		var body := StaticBody3D.new()
+		body.name = "BackPlazaBuildingCollision_" + building_name
+		body.position = to_local(bounds.get_center())
+		var shape_node := CollisionShape3D.new()
+		shape_node.name = "SolidBuildingFootprint"
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(bounds.size.x + 0.35, maxf(bounds.size.y, 3.0), bounds.size.z + 0.35)
+		shape_node.shape = shape
+		body.add_child(shape_node)
+		add_child(body)
+		print("Back-plaza building collision added: %s, bounds=%s" % [building_name, str(shape.size)])
 
 ## Cria colisão estática a partir da geometria visível. Portas ficam passáveis e o
 ## vão de porta recorta qualquer parede, vidro ou folha da porta nesse ponto.
@@ -673,6 +950,23 @@ func _visible_bounds(root_node: Node3D) -> AABB:
 				result = AABB(point, Vector3.ZERO)
 				first = false
 			else:
+					result = result.expand(point)
+	return result
+
+func _world_visible_bounds(root_node: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	for item in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null or not mesh_instance.visible:
+			continue
+		var local_bounds := mesh_instance.mesh.get_aabb()
+		for corner in 8:
+			var point: Vector3 = mesh_instance.global_transform * local_bounds.get_endpoint(corner)
+			if first:
+				result = AABB(point, Vector3.ZERO)
+				first = false
+			else:
 				result = result.expand(point)
 	return result
 
@@ -681,24 +975,25 @@ func _add_streetlight(at: Vector3, variant: float, yaw: float) -> void:
 	lamp.name = "PolyHavenStreetlight_%02d" % int(absf(variant))
 	lamp.position = at
 	lamp.rotation.y = yaw
+	lamp.scale = Vector3.ONE * 1.15
 	add_child(lamp)
 	var body := StaticBody3D.new()
 	body.name = "StreetlightCollision_%02d" % int(absf(variant))
-	body.position = at + Vector3(0.0, 1.95, 0.0)
+	body.position = at + Vector3(0.0, 2.22, 0.0)
 	var shape_node := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
-	shape.radius = 0.13
-	shape.height = 3.9
+	shape.radius = 0.15
+	shape.height = 4.44
 	shape_node.shape = shape
 	body.add_child(shape_node)
 	add_child(body)
 	var light := SpotLight3D.new()
 	light.name = "StreetlightBeam"
-	light.position = at + Vector3(0.0, 3.62, 0.0)
+	light.position = at + Vector3(0.0, 4.14, 0.0)
 	light.rotation_degrees.x = -90.0
 	light.light_color = Color(1.0, 0.82, 0.58)
 	light.light_energy = 0.7
-	light.spot_range = 13.0
+	light.spot_range = 15.0
 	light.spot_angle = 58.0
 	light.shadow_enabled = false
 	add_child(light)
@@ -707,14 +1002,15 @@ func _add_trash_can(at: Vector3) -> void:
 	var bin := TRASH_CAN_SCENE.instantiate() as Node3D
 	bin.name = "PolyHavenMetalTrashCan_%d_%d" % [int(at.x), int(at.z * 10.0)]
 	bin.position = at
+	bin.scale = Vector3.ONE * 1.18
 	add_child(bin)
 	var body := StaticBody3D.new()
 	body.name = bin.name + "Collision"
-	body.position = at + Vector3(0.0, 0.46, 0.0)
+	body.position = at + Vector3(0.0, 0.54, 0.0)
 	var collision := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
-	shape.radius = 0.3
-	shape.height = 0.92
+	shape.radius = 0.35
+	shape.height = 1.09
 	collision.shape = shape
 	body.add_child(collision)
 	add_child(body)
@@ -765,10 +1061,11 @@ func _add_planter_tree(at: Vector3) -> void:
 	var planter := Node3D.new()
 	planter.name = "JacarandaPlanter_%02d" % int(absf(at.x + at.z))
 	planter.position = at
+	planter.scale = Vector3.ONE * 1.14
 	add_child(planter)
 	_add_box_to(planter, "ConcretePlanter", Vector3(0.0, 0.32, 0.0), Vector3(3.25, 0.64, 2.0), _planter_material, true)
 	_add_box_to(planter, "PlanterSoil", Vector3(0.0, 0.66, 0.0), Vector3(2.96, 0.055, 1.72), _soil_material, false)
-	_add_box("PlanterCollision_%02d" % int(absf(at.x + at.z)), at + Vector3(0.0, 0.48, 0.0), Vector3(3.1, 0.95, 1.9), null, true, true)
+	_add_box("PlanterCollision_%02d" % int(absf(at.x + at.z)), at + Vector3(0.0, 0.55, 0.0), Vector3(3.53, 1.08, 2.17), null, true, true)
 
 	var tree := Node3D.new()
 	tree.name = "JacarandaTree"
