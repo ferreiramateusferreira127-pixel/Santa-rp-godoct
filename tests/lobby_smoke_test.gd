@@ -22,6 +22,10 @@ func run_tests() -> void:
 	_check(restaurant != null and store != null, "lanchonete e loja carregadas")
 	_check(lobby.get_node_or_null("RestaurantCollision") != null and lobby.get_node_or_null("StorefrontCollision") != null, "colisão trimesh das lojas gerada")
 	_check(lobby.get_node_or_null("RestaurantInteriorLight") != null and lobby.get_node_or_null("StoreInteriorLight") != null, "iluminação interna presente")
+	var store_floor := lobby.get_node_or_null("StoreFloor") as MeshInstance3D
+	var store_floor_mesh := store_floor.mesh as BoxMesh if store_floor != null else null
+	_check(store.scale.is_equal_approx(Vector3(1.4, 1.0, 1.35)), "loja ampliada mantendo altura original")
+	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 10.0 and store_floor_mesh.size.z >= 5.4, "piso interno acompanha a loja ampliada")
 	if player == null:
 		lobby.queue_free()
 		await process_frame
@@ -89,6 +93,16 @@ func run_tests() -> void:
 	var bench_body := lobby.get_node_or_null("PlazaBenchWestCollision") as Node3D
 	if bench != null and bench_body != null:
 		_check(absf(bench.global_position.x + 8.0) < 0.2 and absf(bench.global_position.z - 10.5) < 0.2, "banco centralizado na posição prevista")
+		var seat_slats := bench.find_children("SeatSlat_*", "MeshInstance3D", true, false)
+		var back_slats := bench.find_children("BackSlat_*", "MeshInstance3D", true, false)
+		var front_legs := bench.find_children("FrontLeg_*", "MeshInstance3D", true, false)
+		_check(seat_slats.size() == 4 and back_slats.size() == 3 and front_legs.size() == 2, "banco tem assento, encosto e armação montados")
+		var legs_reach_ground := front_legs.size() == 2
+		for leg in front_legs:
+			var leg_mesh := (leg as MeshInstance3D).mesh as BoxMesh
+			if leg_mesh == null or absf((leg as MeshInstance3D).global_position.y - leg_mesh.size.y * 0.5) > 0.01:
+				legs_reach_ground = false
+		_check(legs_reach_ground, "pés do banco apoiados no chão")
 
 	# Postes verticais e sem rotação inclinada.
 	var upright := true

@@ -7,8 +7,6 @@ const FOLIAGE_SHADER: Shader = preload("res://assets/shaders/foliage_cutout.gdsh
 
 const STOREFRONT_SCENE: PackedScene = preload("res://assets/modelos/fachada_comercial.glb")
 const RESTAURANT_SCENE: PackedScene = preload("res://assets/modelos/lanchonete_burgerpiz.glb")
-const BENCH_SCENE: PackedScene = preload("res://assets/modelos/modular_street_seating/modular_street_seating_1k.gltf")
-
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -27,8 +25,9 @@ const NORTH_SIDEWALK_DEPTH := 3.0
 # Fachadas ficam rente à calçada norte; interiores ficam ao norte da fachada.
 const RESTAURANT_ORIGIN := Vector3(-21.0, 0.0, -38.44)
 const STORE_ORIGIN := Vector3(21.0, 0.0, -11.225)
+const STORE_SCALE := Vector3(1.4, 1.0, 1.35)
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
-const STORE_DOORWAY := AABB(Vector3(22.0, 0.04, -13.3), Vector3(1.95, 2.45, 2.5))
+const STORE_DOORWAY := AABB(Vector3(22.4, 0.04, -15.8), Vector3(2.73, 2.45, 5.4))
 
 var _asphalt_material: StandardMaterial3D
 var _concrete_material: StandardMaterial3D
@@ -177,15 +176,16 @@ func _place_shops() -> void:
 	var storefront := STOREFRONT_SCENE.instantiate() as Node3D
 	storefront.name = "ZelezaresStore"
 	storefront.position = STORE_ORIGIN
+	storefront.scale = STORE_SCALE
 	add_child(storefront)
 	for item in storefront.find_children("*", "MeshInstance3D", true, false):
 		(item as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var store_tris := _add_trimesh_collision(storefront, STORE_DOORWAY, "StorefrontCollision")
-	_add_box("StoreFloor", Vector3(21.0, 0.008, -13.1), Vector3(7.4, 0.016, 3.6), _concrete_material, false)
-	_add_box("StoreCeiling", Vector3(21.0, 3.18, -13.1), Vector3(7.4, 0.12, 3.8), _solid_material(Color(0.82, 0.8, 0.76), 0.9), false)
+	_add_box("StoreFloor", Vector3(21.1, 0.008, -13.35), Vector3(10.0, 0.016, 5.45), _concrete_material, false)
+	_add_box("StoreCeiling", Vector3(21.1, 3.18, -13.35), Vector3(10.0, 0.12, 5.6), _solid_material(Color(0.82, 0.8, 0.76), 0.9), false)
 
 	_add_interior_light("RestaurantInteriorLight", Vector3(-18.0, 3.4, -27.0), 24.0)
-	_add_interior_light("StoreInteriorLight", Vector3(21.5, 2.9, -13.0), 7.0)
+	_add_interior_light("StoreInteriorLight", Vector3(21.5, 2.9, -13.4), 12.0)
 	print("Shop filter: BurgerPiz %d MeshInstances kept out of 770; collision tris restaurant=%d store=%d" % [visible_meshes, restaurant_tris, store_tris])
 
 func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
@@ -283,16 +283,28 @@ func _build_urban_furniture() -> void:
 	_add_manholes()
 
 func _add_bench(at: Vector3, yaw: float, node_name: String) -> void:
-	var bench := BENCH_SCENE.instantiate() as Node3D
+	var bench := Node3D.new()
 	bench.name = node_name
-	add_child(bench)
-	var bounds := _visible_bounds(bench)
-	var center := bounds.get_center()
-	bench.position = at - Vector3(center.x * cos(yaw) + center.z * sin(yaw), bounds.position.y, -center.x * sin(yaw) + center.z * cos(yaw))
+	bench.position = at
 	bench.rotation.y = yaw
-	for item in bench.find_children("*", "MeshInstance3D", true, false):
-		(item as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_add_box(node_name + "Collision", at + Vector3(0.0, bounds.size.y * 0.5, 0.0), Vector3(absf(cos(yaw)) * bounds.size.x + absf(sin(yaw)) * bounds.size.z, bounds.size.y, absf(sin(yaw)) * bounds.size.x + absf(cos(yaw)) * bounds.size.z), null, true, true)
+	add_child(bench)
+	var timber := _solid_material(Color(0.43, 0.22, 0.105), 0.82)
+	var steel := _solid_material(Color(0.105, 0.14, 0.145), 0.58)
+	# Assento com quatro ripas longitudinais, apoiadas em duas armações metálicas.
+	for index in range(4):
+		var z := -0.18 + float(index) * 0.12
+		_add_box_to(bench, "SeatSlat_%d" % index, Vector3(0.0, 0.48, z), Vector3(1.9, 0.055, 0.105), timber, true)
+	for side in [-0.76, 0.76]:
+		_add_box_to(bench, "FrontLeg_%s" % str(side), Vector3(side, 0.245, 0.22), Vector3(0.075, 0.49, 0.075), steel, true)
+		_add_box_to(bench, "RearLeg_%s" % str(side), Vector3(side, 0.245, -0.22), Vector3(0.075, 0.49, 0.075), steel, true)
+		_add_box_to(bench, "SideRail_%s" % str(side), Vector3(side, 0.18, 0.0), Vector3(0.07, 0.07, 0.48), steel, true)
+		_add_box_to(bench, "BackPost_%s" % str(side), Vector3(side, 0.76, -0.25), Vector3(0.07, 0.65, 0.07), steel, true)
+		_add_box_to(bench, "Armrest_%s" % str(side), Vector3(side, 0.72, 0.015), Vector3(0.09, 0.07, 0.52), timber, true)
+	# Três ripas de encosto fixadas às colunas, em vez de peças soltas do kit modular.
+	for index in range(3):
+		var y := 0.64 + float(index) * 0.17
+		_add_box_to(bench, "BackSlat_%d" % index, Vector3(0.0, y, -0.25), Vector3(1.43, 0.105, 0.055), timber, true)
+	_add_box(node_name + "Collision", at + Vector3(0.0, 0.53, 0.0), Vector3(2.05, 1.06, 0.9), null, true, true)
 
 func _visible_bounds(root_node: Node3D) -> AABB:
 	var result := AABB()
@@ -536,9 +548,10 @@ func _add_plane(node_name: String, at: Vector3, size: Vector2, material: Materia
 	return instance
 
 func _add_box(node_name: String, at: Vector3, size: Vector3, material: Material, collision: bool, shadow: bool = false) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
+	var instance: MeshInstance3D
 	if material != null:
+		instance = MeshInstance3D.new()
+		instance.name = node_name
 		var box := BoxMesh.new()
 		box.size = size
 		instance.mesh = box

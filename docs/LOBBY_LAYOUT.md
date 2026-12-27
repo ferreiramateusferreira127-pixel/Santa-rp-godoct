@@ -13,15 +13,15 @@ A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.
 | Jogador | Spawn em (0, 0,08, 10), olhando para as lojas; câmera em primeira pessoa |
 | Lanchonete BurgerPiz | Raiz em (−21, 0, −38,44), sem rotação: placa e vitrine voltadas para a rua, frente rente à calçada (Z ≈ −13) |
 | Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
-| Loja Zelezares | Raiz em (21, 0, −11,225): vitrine de vidro e porta na calçada norte; teto e piso internos adicionados |
-| Porta da loja | Vão aberto em X 22,0 a 23,95 (porta “zara”), com cerca de 1,5 m de área interna livre |
+| Loja Zelezares | Raiz em (21, 0, −11,225), escala X 1,4/Z 1,35: salão maior, com piso de 10 × 5,45 m e teto/luz ajustados |
+| Porta da loja | Entrada frontal mantida aberta e corredor de colisão livre até o interior; a fachada e as vitrines continuam sólidas fora da porta |
 | Estacionamento | Asfalto com vagas marcadas atrás da lanchonete (Z ≈ −44 a −55) |
 
 ## Filtragem do BurgerPiz e colisão
 
 O GLB original tem 770 MeshInstances numa cena de ~408 × 27 × 270 m. O lobby mantém visíveis 368 meshes do bloco central da lanchonete e esconde objetos remotos, árvores low-detail, um poste e um adorno periférico. Dois arbustos da frente (em frente à porta) também ficam ocultos para liberar a entrada.
 
-Cada loja tem colisão estática gerada a partir dos próprios triângulos visíveis (ConcavePolygonShape3D): paredes, vitrines de vidro, piso, teto e móveis são sólidos; portas com “door” no nome ficam passáveis. Um “vão de porta” recorta a geometria no ponto de entrada (subdivisão de triângulos grandes até ficar menor que 0,5 m), criando uma abertura limpa mesmo em vidros de face única. Contagem de triângulos de colisão: lanchonete ≈ 35,5 mil; loja ≈ 138 mil. Muros invisíveis nos limites do mundo impedem sair da área.
+Cada loja tem colisão estática gerada a partir dos próprios triângulos visíveis (ConcavePolygonShape3D): paredes, vitrines de vidro e mobiliário continuam sólidos. O recorte da porta da loja maior segue como corredor de entrada até o salão, evitando que a colisão interna bloqueie o jogador logo após atravessar a fachada. Triângulos grandes são subdivididos até ficar menores que 0,5 m para manter as aberturas controladas. Contagem de triângulos de colisão: lanchonete ≈ 35,5 mil; loja ≈ 134 mil. Muros invisíveis nos limites do mundo impedem sair da área.
 
 ## Controles
 
@@ -29,7 +29,7 @@ No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão
 
 ## Direção visual, animação e otimização
 
-Renderer **GL Compatibility** mantido. Texturas PBR 1K em asfalto, concreto e jacarandá; céu procedural; sol de tarde com sombras até 48 m. As fachadas importadas projetam sombra; folhas, bancos, luminárias e peças pequenas não. Os interiores têm luz quente sem sombra dinâmica. As jacarandás balançam suavemente (rotação da copa em `scripts/tree_sway.gd`) e as folhas ondulam no shader `foliage_cutout.gdshader`. Os bancos são recentralizados pela caixa delimitadora real e sua colisão acompanha a rotação e as dimensões exatas do modelo.
+Renderer **GL Compatibility** mantido. Texturas PBR 1K em asfalto, concreto e jacarandá; céu procedural; sol de tarde com sombras até 48 m. As fachadas importadas projetam sombra; folhas, bancos, luminárias e peças pequenas não. Os interiores têm luz quente sem sombra dinâmica. As jacarandás balançam suavemente (rotação da copa em `scripts/tree_sway.gd`) e as folhas ondulam no shader `foliage_cutout.gdshader`. Os dois bancos da praça usam ripas de madeira e armações metálicas montadas explicitamente no lobby, com pés no chão e colisão de bloqueio; isso evita peças desconectadas da composição modular do GLTF original.
 
 ## Validação realizada
 
@@ -39,7 +39,7 @@ Testado em Godot 4.7.2 (projeto declara 4.3), headless e sob Xvfb/Mesa. Para rep
 godot --headless --path . --script res://tests/lobby_smoke_test.gd
 ```
 
-`tests/lobby_smoke_test.gd` passou com 0 falhas: carregamento de jogador, câmera, joystick, botão CORRER, lojas, colisões e luzes; WASD, joystick e sprint; fachada da lanchonete bloqueando fora da porta e permitindo entrada pela porta; parede/mobiliário interno bloqueando; piso interno estável; vitrine da loja bloqueando e porta acessível; banco bloqueando o jogador; postes verticais. Eventos simulados de toque confirmaram joystick, arraste, liberação, olhar e botão CORRER. Captura em [`lobby_preview.png`](lobby_preview.png).
+`tests/lobby_smoke_test.gd` verifica carregamento de jogador, câmera, joystick, botão CORRER, escala/piso da loja, lojas e colisões; WASD, joystick e sprint; fachadas bloqueando fora das portas; entrada e movimentação para dentro de ambos os comércios; piso interno estável; composição, apoio dos pés e colisão dos bancos; postes verticais. Eventos simulados de toque confirmaram joystick, arraste, liberação, olhar e botão CORRER. Captura em [`lobby_preview.png`](lobby_preview.png).
 
 **Não houve teste em aparelho Android nem perfil de FPS/memória.** A colisão trimesh da loja (~138 mil triângulos) e a densidade do BurgerPiz devem ser medidas em hardware-alvo.
 
