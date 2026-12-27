@@ -11,6 +11,9 @@ var mat_yellow: StandardMaterial3D
 var mat_metal: StandardMaterial3D
 var mat_wood: StandardMaterial3D
 var mat_green: StandardMaterial3D
+var mat_soil: StandardMaterial3D
+var mat_bark: StandardMaterial3D
+var mat_concrete_detail: StandardMaterial3D
 
 func _ready() -> void:
 	_create_materials()
@@ -54,6 +57,14 @@ func _create_materials() -> void:
 	mat_metal = _material(Color("#343b40"), 0.35)
 	mat_wood = _material(Color("#79583c"))
 	mat_green = _material(Color("#496b43"))
+	mat_soil = _material(Color("#493b2b"))
+	mat_bark = _material(Color("#59402e"))
+	mat_concrete_detail = _material(Color("#969994"))
+	_add_surface_texture(mat_ground, 0.12)
+	_add_surface_texture(mat_asphalt, 0.07)
+	_add_surface_texture(mat_sidewalk, 0.10)
+	_add_surface_texture(mat_tile, 0.08)
+	_add_surface_texture(mat_wood, 0.16)
 
 func _material(color: Color, metal: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -61,6 +72,19 @@ func _material(color: Color, metal: float = 0.0) -> StandardMaterial3D:
 	m.roughness = 0.88
 	m.metallic = metal
 	return m
+
+func _add_surface_texture(material: StandardMaterial3D, detail: float) -> void:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.035
+	noise.fractal_octaves = 3
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.noise = noise
+	material.albedo_texture = texture
+	material.roughness = 0.94
+	material.normal_enabled = true
+	material.normal_scale = detail
 
 func _build_ground(parent: Node3D) -> void:
 	_box(parent, "Base_do_lobby", Vector3(150, 1, 150), Vector3(0, -0.65, 0), mat_ground, true)
@@ -79,6 +103,10 @@ func _build_streets(parent: Node3D) -> void:
 		_box(streets, "Faixa_amarela_" + str(x), Vector3(4, 0.025, 0.16), Vector3(float(x), 0.0, -30), mat_yellow)
 	for z in range(-32, -27, 2):
 		_box(streets, "Faixa_pedestre_" + str(z), Vector3(7, 0.03, 0.35), Vector3(0, 0.01, float(z)), mat_white)
+	for side in [-1.0, 1.0]:
+		_box(sidewalks, "Meio_fio_" + str(side), Vector3(100, 0.28, 0.28), Vector3(0, 0.13, -30 + side * 6.25), mat_concrete_detail)
+	for x in range(-46, 47, 4):
+		_box(sidewalks, "Junta_calcada_" + str(x), Vector3(0.035, 0.012, 2.8), Vector3(float(x), 0.14, -22.5), mat_concrete_detail)
 
 func _build_plaza(parent: Node3D) -> void:
 	var plaza := parent.get_node_or_null("PracaPrincipal") as Node3D
@@ -88,11 +116,17 @@ func _build_plaza(parent: Node3D) -> void:
 	_box(plaza, "Caminho_frontal", Vector3(7, 0.04, 28), Vector3(0, 0.04, -12), mat_sidewalk)
 	_box(plaza, "Caminho_lateral_esquerdo", Vector3(22, 0.04, 4), Vector3(-15, 0.04, 18), mat_sidewalk)
 	_box(plaza, "Caminho_lateral_direito", Vector3(22, 0.04, 4), Vector3(15, 0.04, 18), mat_sidewalk)
+	for x in range(-22, 23, 4):
+		_box(plaza, "Junta_piso_vertical_" + str(x), Vector3(0.035, 0.012, 46), Vector3(float(x), 0.012, 18), mat_concrete_detail)
+	for z in range(-4, 41, 4):
+		_box(plaza, "Junta_piso_horizontal_" + str(z), Vector3(46, 0.012, 0.035), Vector3(0, 0.012, float(z)), mat_concrete_detail)
 	for x in [-20.0, 20.0]:
 		for z in [0.0, 36.0]:
-			_box(plaza, "Jardineira_" + str(x) + "_" + str(z), Vector3(5, 0.65, 5), Vector3(x, 0.33, z), mat_wood)
-			_cylinder(plaza, "Arvore_tronco", 0.28, 3.2, Vector3(x, 2.0, z), mat_wood)
-			_sphere(plaza, "Copa_arvore", 2.0, Vector3(x, 4.0, z), mat_green)
+			_box(plaza, "Jardineira_" + str(x) + "_" + str(z), Vector3(5, 0.65, 5), Vector3(x, 0.33, z), mat_concrete_detail)
+			_box(plaza, "Terra_jardineira", Vector3(4.55, 0.08, 4.55), Vector3(x, 0.70, z), mat_soil)
+			_cylinder(plaza, "Tronco_arvore", 0.24, 3.2, Vector3(x, 2.3, z), mat_bark)
+			_cylinder(plaza, "Copa_inferior", 1.65, 2.3, Vector3(x, 4.0, z), mat_green)
+			_cylinder(plaza, "Copa_superior", 1.25, 1.8, Vector3(x, 5.3, z), mat_green)
 
 func _build_furniture(parent: Node3D) -> void:
 	var furniture := parent.get_node_or_null("MobiliarioUrbano") as Node3D
@@ -118,8 +152,8 @@ func _build_lighting(parent: Node3D) -> void:
 			lamp.name = "Luz_do_poste"
 			lamp.position = Vector3(x + (0.9 if x < 0 else -0.9), 5.65, z)
 			lamp.light_color = Color("#ffe6b5")
-			lamp.light_energy = 0.7
-			lamp.omni_range = 10.0
+			lamp.light_energy = 0.45
+			lamp.omni_range = 8.0
 			lights.add_child(lamp)
 
 func _box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, material: Material, solid: bool = false) -> void:
