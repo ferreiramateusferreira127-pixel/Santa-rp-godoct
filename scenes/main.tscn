@@ -1,8 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/modelos/lanchonete_burgerpiz.glb" id="1_burger"]
 [ext_resource type="PackedScene" path="res://assets/modelos/fachada_comercial.glb" id="2_store"]
-[ext_resource type="PackedScene" path="res://assets/modelos/stylized_park_fountain_environment.glb" id="3_fountain"]
 [ext_resource type="Script" path="res://scripts/lobby_builder.gd" id="4_lobby"]
 
 [node name="SantaRP" type="Node3D"]
@@ -17,9 +16,6 @@ script = ExtResource("4_lobby")
 [node name="Calcadas" type="Node3D" parent="Mapa"]
 
 [node name="PracaPrincipal" type="Node3D" parent="Mapa"]
-
-[node name="Fonte_StylizedPark" parent="Mapa/PracaPrincipal" instance=ExtResource("3_fountain")]
-position = Vector3(0, 0, 18)
 
 [node name="Construcoes" type="Node3D" parent="Mapa"]
 
