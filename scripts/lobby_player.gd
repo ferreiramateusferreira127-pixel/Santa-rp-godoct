@@ -18,6 +18,7 @@ const WALK_ANIMATION_BASE_SPEED := 2.2
 @onready var joystick: Control = get_node_or_null("../HUD/Overlay/Joystick") as Control
 
 var _mouse_look := false
+var _look_touch_ids: Dictionary = {}
 var _avatar_animation: AnimationPlayer
 
 func _ready() -> void:
@@ -63,15 +64,30 @@ func _physics_process(delta: float) -> void:
 	camera_pivot.rotate_x(pitch_input * 1.5 * delta)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x, deg_to_rad(-pitch_limit_degrees), deg_to_rad(pitch_limit_degrees))
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var viewport_width := get_viewport().get_visible_rect().size.x
+			var starts_on_joystick := joystick != null and bool(joystick.call("_point_inside", event.position))
+			if event.position.x > viewport_width * 0.36 and not starts_on_joystick:
+				_look_touch_ids[event.index] = true
+		else:
+			_look_touch_ids.erase(event.index)
+	elif event is InputEventScreenDrag and _look_touch_ids.has(event.index):
+		_apply_look(event.relative)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
-		var viewport_width := get_viewport().get_visible_rect().size.x
-		if event.position.x > viewport_width * 0.36:
-			_apply_look(event.relative)
+		return
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		_mouse_look = event.pressed
 	elif event is InputEventMouseMotion and _mouse_look:
 		_apply_look(event.relative)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_mouse_look = false
+		_look_touch_ids.clear()
 
 func _apply_look(relative_motion: Vector2) -> void:
 	rotate_y(-relative_motion.x * look_sensitivity)

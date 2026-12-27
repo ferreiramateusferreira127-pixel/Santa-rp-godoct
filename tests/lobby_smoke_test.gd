@@ -16,18 +16,19 @@ func run_tests() -> void:
 	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
 	var camera := lobby.get_node_or_null("Player/CameraPivot/CameraArm/PlayerCamera") as Camera3D
 	var restaurant := lobby.get_node_or_null("BurgerPizRestaurant") as Node3D
-	var store := lobby.get_node_or_null("ZelezaresStore") as Node3D
+	var store := lobby.get_node_or_null("ModasSantaAurora") as Node3D
 	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
 	_check(restaurant != null and store != null, "lanchonete e loja carregadas")
-	_check(lobby.get_node_or_null("RestaurantCollision") != null and lobby.get_node_or_null("StorefrontCollision") != null, "colisão trimesh das lojas gerada")
+	_check(lobby.get_node_or_null("RestaurantCollision") != null and lobby.get_node_or_null("ModasSantaAurora/BoutiqueCollision") is StaticBody3D, "lanchonete mantém colisão e boutique tem colisão estrutural")
 	_check(lobby.get_node_or_null("RestaurantInteriorLight") != null and lobby.get_node_or_null("StoreInteriorLight") != null, "iluminação interna presente")
-	var store_floor := lobby.get_node_or_null("StoreFloor") as MeshInstance3D
+	var store_floor := lobby.get_node_or_null("ModasSantaAurora/StoreFloor") as MeshInstance3D
 	var store_floor_mesh := store_floor.mesh as BoxMesh if store_floor != null else null
-	_check(store.scale.is_equal_approx(Vector3(1.75, 1.0, 1.7)), "loja ampliada mantendo altura original")
-	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 13.0 and store_floor_mesh.size.z >= 6.0, "piso interno acompanha a loja ampliada")
+	_check(store != null and store.name == "ModasSantaAurora", "loja antiga substituída por uma boutique diferente")
+	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 22.0 and store_floor_mesh.size.z >= 14.0, "boutique nova tem piso amplo de 22 × 14 m")
+	_check(lobby.get_node_or_null("ModasSantaAurora/StoreName") is Label3D and lobby.get_node_or_null("ModasSantaAurora/Garment_1_6") is MeshInstance3D, "fachada identificada e interior com roupas 3D")
 	if player == null:
 		lobby.queue_free()
 		await process_frame
@@ -36,10 +37,16 @@ func run_tests() -> void:
 
 	var source_meshes := restaurant.find_children("*", "MeshInstance3D", true, false)
 	var visible_meshes := 0
+	var visible_vegetation := 0
 	for item in source_meshes:
-		if (item as MeshInstance3D).visible:
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance.visible:
 			visible_meshes += 1
-	_check(visible_meshes > 0 and visible_meshes < source_meshes.size(), "restaurante filtrado (%d/%d visíveis)" % [visible_meshes, source_meshes.size()])
+			var lower_name := mesh_instance.name.to_lower()
+			if lower_name.contains("tree") or lower_name.contains("foliage") or lower_name.begins_with("plants_"):
+				visible_vegetation += 1
+	_check(visible_meshes > 400 and visible_meshes < source_meshes.size(), "cenário próximo mais completo (%d/%d meshes visíveis)" % [visible_meshes, source_meshes.size()])
+	_check(visible_vegetation > 40, "árvores e plantas do GLB voltaram ao lobby (%d meshes)" % visible_vegetation)
 
 	# Movimento básico a partir do spawn.
 	var start_z := player.global_position.z
@@ -83,10 +90,10 @@ func run_tests() -> void:
 	_check(absf(inside_y - player.global_position.y) < 0.2, "piso interno da lanchonete estável (y=%.2f)" % player.global_position.y)
 
 	# Loja de roupas.
-	var store_wall := await _walk_north(player, Vector3(19.0, 0.08, -9.3), 40)
-	_check(store_wall > -11.3, "vitrine da loja bloqueia fora da porta (z=%.2f)" % store_wall)
-	var store_door := await _walk_north(player, Vector3(24.45, 0.08, -9.3), 60)
-	_check(store_door < -12.2, "jogador entra na loja pela porta (z=%.2f)" % store_door)
+	var store_wall := await _walk_north(player, Vector3(14.5, 0.08, -9.3), 50)
+	_check(store_wall > -12.7, "vitrine da boutique bloqueia fora da entrada (z=%.2f)" % store_wall)
+	var store_door := await _walk_north(player, Vector3(21.0, 0.08, -9.3), 90)
+	_check(store_door < -16.0, "jogador atravessa a entrada aberta e entra na boutique (z=%.2f)" % store_door)
 
 	# Banco: parado antes do assento, alinhado ao chão.
 	var bench_z := await _walk_north(player, Vector3(-8.0, 0.08, 12.6), 60)

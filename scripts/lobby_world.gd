@@ -5,7 +5,6 @@ const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_joystick.gd")
 const SWAY_SCRIPT: Script = preload("res://scripts/tree_sway.gd")
 const FOLIAGE_SHADER: Shader = preload("res://assets/shaders/foliage_cutout.gdshader")
 
-const STOREFRONT_SCENE: PackedScene = preload("res://assets/modelos/fachada_comercial.glb")
 const RESTAURANT_SCENE: PackedScene = preload("res://assets/modelos/lanchonete_burgerpiz.glb")
 const RUN_ICON: Texture2D = preload("res://assets/ui/run.svg")
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
@@ -25,10 +24,10 @@ const NORTH_SIDEWALK_DEPTH := 3.0
 
 # Fachadas ficam rente à calçada norte; interiores ficam ao norte da fachada.
 const RESTAURANT_ORIGIN := Vector3(-21.0, 0.0, -38.44)
-const STORE_ORIGIN := Vector3(21.0, 0.0, -11.225)
-const STORE_SCALE := Vector3(1.75, 1.0, 1.7)
+const STORE_ORIGIN := Vector3(21.0, 0.0, -20.0)
+const STORE_WORLD_BOUNDS := AABB(Vector3(9.0, -1.0, -29.0), Vector3(24.0, 18.0, 18.0))
+const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -17.5), Vector3(6.4, 20.0, 13.0))
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
-const STORE_DOORWAY := AABB(Vector3(22.95, 0.04, -16.7), Vector3(3.0, 2.45, 6.6))
 
 var _asphalt_material: StandardMaterial3D
 var _concrete_material: StandardMaterial3D
@@ -174,20 +173,106 @@ func _place_shops() -> void:
 	var visible_meshes := _trim_burgerpiz_to_restaurant(restaurant)
 	var restaurant_tris := _add_trimesh_collision(restaurant, RESTAURANT_DOORWAY, "RestaurantCollision")
 
-	var storefront := STOREFRONT_SCENE.instantiate() as Node3D
-	storefront.name = "ZelezaresStore"
-	storefront.position = STORE_ORIGIN
-	storefront.scale = STORE_SCALE
-	add_child(storefront)
-	for item in storefront.find_children("*", "MeshInstance3D", true, false):
-		(item as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	var store_tris := _add_trimesh_collision(storefront, STORE_DOORWAY, "StorefrontCollision")
-	_add_box("StoreFloor", Vector3(21.1, 0.008, -14.34), Vector3(13.0, 0.016, 6.0), _concrete_material, false)
-	_add_box("StoreCeiling", Vector3(21.1, 3.18, -14.34), Vector3(13.0, 0.12, 6.1), _solid_material(Color(0.82, 0.8, 0.76), 0.9), false)
-
+	var store_parts := _build_boutique()
 	_add_interior_light("RestaurantInteriorLight", Vector3(-18.0, 3.4, -27.0), 24.0)
-	_add_interior_light("StoreInteriorLight", Vector3(22.0, 2.9, -14.1), 15.0)
-	print("Shop filter: BurgerPiz %d MeshInstances kept out of 770; collision tris restaurant=%d store=%d" % [visible_meshes, restaurant_tris, store_tris])
+	_add_interior_light("StoreInteriorLight", Vector3(21.0, 4.2, -20.5), 19.0)
+	print("Town dressing: BurgerPiz %d nearby MeshInstances; restaurant collision tris=%d; boutique collision boxes=%d" % [visible_meshes, restaurant_tris, store_parts])
+
+func _build_boutique() -> int:
+	var shop := Node3D.new()
+	shop.name = "ModasSantaAurora"
+	shop.position = STORE_ORIGIN
+	add_child(shop)
+	var wall := _solid_material(Color(0.79, 0.70, 0.57), 0.88)
+	var teal := _solid_material(Color(0.055, 0.25, 0.24), 0.62)
+	var trim := _solid_material(Color(0.88, 0.54, 0.27), 0.58)
+	var roof := _solid_material(Color(0.20, 0.31, 0.29), 0.9)
+	var wood := _solid_material(Color(0.34, 0.19, 0.12), 0.72)
+	var floor_mat := _solid_material(Color(0.67, 0.64, 0.57), 0.91)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.48, 0.78, 0.80, 0.32)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.16
+	glass.metallic = 0.08
+	var garment_colors := [Color(0.70, 0.16, 0.17), Color(0.13, 0.31, 0.62), Color(0.89, 0.68, 0.25), Color(0.20, 0.46, 0.35), Color(0.76, 0.36, 0.56), Color(0.83, 0.82, 0.74)]
+	var collision := StaticBody3D.new()
+	collision.name = "BoutiqueCollision"
+	shop.add_child(collision)
+
+	# Boutique ampla: 22 m de fachada por 14 m de profundidade; frente voltada para a rua (+Z).
+	_add_box_to(shop, "StoreFloor", Vector3(0.0, 0.045, 0.0), Vector3(22.0, 0.09, 14.0), floor_mat, false)
+	_add_box_to(shop, "StoreCeiling", Vector3(0.0, 5.72, 0.0), Vector3(22.5, 0.36, 14.5), roof, true)
+	_add_box_to(shop, "RearWall", Vector3(0.0, 2.8, -6.78), Vector3(22.0, 5.6, 0.44), wall, true)
+	_add_box_to(shop, "LeftWall", Vector3(-10.78, 2.8, 0.0), Vector3(0.44, 5.6, 14.0), wall, true)
+	_add_box_to(shop, "RightWall", Vector3(10.78, 2.8, 0.0), Vector3(0.44, 5.6, 14.0), wall, true)
+	_boutique_collision_box(collision, "RearWallShape", Vector3(0.0, 2.8, -6.78), Vector3(22.0, 5.6, 0.44))
+	_boutique_collision_box(collision, "LeftWallShape", Vector3(-10.78, 2.8, 0.0), Vector3(0.44, 5.6, 14.0))
+	_boutique_collision_box(collision, "RightWallShape", Vector3(10.78, 2.8, 0.0), Vector3(0.44, 5.6, 14.0))
+
+	# Fachada de vidro com entrada central de 5,5 m inteiramente aberta.
+	for side in [-1.0, 1.0]:
+		_add_box_to(shop, "FrontSill_%d" % int(side), Vector3(side * 6.2, 0.62, 6.78), Vector3(6.6, 1.24, 0.34), teal, true)
+		_add_box_to(shop, "FrontHeader_%d" % int(side), Vector3(side * 6.2, 4.94, 6.78), Vector3(6.6, 1.32, 0.34), teal, true)
+		_add_box_to(shop, "DisplayGlass_%d" % int(side), Vector3(side * 6.2, 2.96, 6.82), Vector3(6.15, 3.55, 0.055), glass, false)
+		_boutique_collision_box(collision, "SillShape_%d" % int(side), Vector3(side * 6.2, 0.62, 6.78), Vector3(6.6, 1.24, 0.34))
+		_boutique_collision_box(collision, "HeaderShape_%d" % int(side), Vector3(side * 6.2, 4.94, 6.78), Vector3(6.6, 1.32, 0.34))
+		_boutique_collision_box(collision, "GlassShape_%d" % int(side), Vector3(side * 6.2, 2.96, 6.82), Vector3(6.15, 3.55, 0.12))
+	for x in [-10.5, -2.85, 2.85, 10.5]:
+		_add_box_to(shop, "FacadePier_%d" % int(x * 10.0), Vector3(x, 2.8, 6.78), Vector3(0.42, 5.6, 0.48), trim, true)
+		_boutique_collision_box(collision, "PierShape_%d" % int(x * 10.0), Vector3(x, 2.8, 6.78), Vector3(0.42, 5.6, 0.48))
+	_add_box_to(shop, "FrontSignBand", Vector3(0.0, 6.22, 8.0), Vector3(13.0, 1.3, 0.24), teal, true)
+	_add_box_to(shop, "EntryCanopy", Vector3(0.0, 5.0, 7.72), Vector3(6.8, 0.24, 1.85), teal, true)
+	for x in [-3.05, 3.05]:
+		_add_box_to(shop, "CanopySupport_%d" % int(x), Vector3(x, 2.48, 8.45), Vector3(0.16, 4.96, 0.16), trim, false)
+	_add_box_to(shop, "CanopyUnderside", Vector3(0.0, 4.85, 7.72), Vector3(6.25, 0.08, 1.55), trim, false)
+	_add_boutique_label(shop, "StoreName", "MODAS SANTA AURORA", Vector3(0.0, 6.22, 8.28), 64, Color(1.0, 0.82, 0.52))
+	_add_boutique_label(shop, "OpenSign", "ABERTO", Vector3(0.0, 2.05, 7.24), 18, Color(0.12, 0.34, 0.23))
+
+	# Caixas, araras e roupas em cores variadas; corredor central fica desimpedido até o fundo.
+	for side in [-1.0, 1.0]:
+		var shelf_x: float = float(side) * 8.8
+		_add_box_to(shop, "WallDisplay_%d" % int(side), Vector3(shelf_x, 1.15, -0.7), Vector3(2.8, 2.25, 6.8), wood, false)
+		for level in [0.55, 1.15, 1.75]:
+			_add_box_to(shop, "DisplayShelf_%d_%d" % [int(side), int(level * 10.0)], Vector3(shelf_x, level, -0.7), Vector3(3.0, 0.08, 6.9), trim, false)
+	for rack_index in range(2):
+		var rack_x := -4.7 + float(rack_index) * 9.4
+		var rack_z := -1.5
+		_add_box_to(shop, "ClothingRail_%d" % rack_index, Vector3(rack_x, 1.58, rack_z), Vector3(3.7, 0.08, 0.10), _metal_material, false)
+		for side in [-1.0, 1.0]:
+			_add_box_to(shop, "RailFoot_%d_%d" % [rack_index, int(side)], Vector3(rack_x + side * 1.55, 0.82, rack_z), Vector3(0.08, 1.55, 0.08), _metal_material, false)
+		for garment in range(7):
+			var shirt := _add_box_to(shop, "Garment_%d_%d" % [rack_index, garment], Vector3(rack_x - 1.42 + float(garment) * 0.47, 1.18, rack_z), Vector3(0.34, 0.68, 0.13), _solid_material(garment_colors[(garment + rack_index * 2) % garment_colors.size()], 0.82), false)
+			shirt.rotation.z = deg_to_rad(float((garment % 3) - 1) * 3.0)
+	_add_box_to(shop, "CheckoutCounter", Vector3(0.0, 0.55, -5.0), Vector3(4.2, 1.1, 1.0), wood, false)
+	_add_box_to(shop, "CheckoutTop", Vector3(0.0, 1.14, -5.0), Vector3(4.35, 0.12, 1.1), trim, false)
+	for rack_x in [-4.7, 4.7]:
+		_add_box_to(shop, "RearFittingRoom_%d" % int(rack_x), Vector3(rack_x, 1.4, -5.5), Vector3(3.8, 2.8, 2.0), teal, false)
+	_add_boutique_label(shop, "FittingLabel", "PROVADORES", Vector3(0.0, 4.1, -6.42), 16, Color(0.94, 0.87, 0.72))
+	return collision.get_child_count()
+
+func _boutique_collision_box(parent: StaticBody3D, node_name: String, at: Vector3, dimensions: Vector3) -> void:
+	var shape_node := CollisionShape3D.new()
+	shape_node.name = node_name
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	shape_node.shape = shape
+	shape_node.position = at
+	parent.add_child(shape_node)
+
+func _add_boutique_label(parent: Node3D, node_name: String, text_value: String, at: Vector3, font_size: int, color: Color) -> void:
+	var label := Label3D.new()
+	label.name = node_name
+	label.text = text_value
+	label.font_size = font_size
+	label.pixel_size = 0.012
+	label.position = at
+	label.rotation.y = 0.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.modulate = color
+	label.outline_size = 4
+	label.outline_modulate = Color(0.04, 0.12, 0.11)
+	parent.add_child(label)
 
 func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 	var kept := 0
@@ -196,13 +281,21 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 		var mesh_instance := item as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
-		var model_local_center: Vector3 = model_root.to_local(mesh_instance.global_transform * mesh_instance.mesh.get_aabb().get_center())
+		var world_center: Vector3 = mesh_instance.global_transform * mesh_instance.mesh.get_aabb().get_center()
+		var model_local_center: Vector3 = model_root.to_local(world_center)
 		var lower_name := mesh_instance.name.to_lower()
 		var in_building_block := model_local_center.x >= -17.0 and model_local_center.x <= 18.0 and model_local_center.z >= -10.6 and model_local_center.z <= 31.0 and model_local_center.y >= -3.0 and model_local_center.y <= 10.0
 		var is_front_shrub := lower_name.begins_with("plants_004") or lower_name.begins_with("plants_005")
-		var is_non_lobby_art := lower_name.contains("tree") or lower_name.contains("foliage") or lower_name.contains("lamppost") or lower_name == "l_orange_0" or is_front_shrub
-		mesh_instance.visible = in_building_block and not is_non_lobby_art
-		var casts_lobby_shadow := lower_name.contains("wall") or lower_name.contains("roof") or lower_name.contains("plaster") or lower_name.contains("burgerpiz")
+		var is_disallowed := lower_name == "l_orange_0" or (is_front_shrub and in_building_block)
+		var is_decorative := lower_name.contains("tree") or lower_name.contains("foliage") or lower_name.contains("plant") or lower_name.contains("lamppost") or is_disallowed
+		var within_city := absf(world_center.x) <= 58.0 and absf(world_center.z) <= 58.0 and world_center.y >= -2.5 and world_center.y <= 16.0
+		var world_bounds: AABB = mesh_instance.global_transform * mesh_instance.mesh.get_aabb()
+		var outside_new_store := not world_bounds.intersects(STORE_WORLD_BOUNDS)
+		var outside_store_approach := not world_bounds.intersects(STORE_ENTRY_CLEARANCE)
+		var scenery_allowed := within_city and outside_new_store and not is_disallowed
+		mesh_instance.visible = scenery_allowed and (not is_decorative or outside_store_approach)
+		mesh_instance.set_meta("lobby_collision", in_building_block and not is_decorative)
+		var casts_lobby_shadow := in_building_block and (lower_name.contains("wall") or lower_name.contains("roof") or lower_name.contains("plaster") or lower_name.contains("burgerpiz"))
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mesh_instance.visible and casts_lobby_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mesh_instance.visible:
 			kept += 1
@@ -215,6 +308,8 @@ func _add_trimesh_collision(model_root: Node3D, doorway: AABB, node_name: String
 	for item in model_root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := item as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null or not mesh_instance.visible:
+			continue
+		if mesh_instance.has_meta("lobby_collision") and not mesh_instance.get_meta("lobby_collision"):
 			continue
 		if mesh_instance.name.to_lower().contains("door"):
 			continue
