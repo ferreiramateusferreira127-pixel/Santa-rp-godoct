@@ -49,10 +49,14 @@ func _add_noise(m: StandardMaterial3D, frequency: float) -> void:
 	var noise := FastNoiseLite.new()
 	noise.frequency = frequency
 	noise.fractal_octaves = 4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.78, 0.78, 0.78, 1.0))
+	ramp.set_color(1, Color(1.0, 1.0, 1.0, 1.0))
 	var tex := NoiseTexture2D.new()
 	tex.width = 512
 	tex.height = 512
 	tex.noise = noise
+	tex.color_ramp = ramp
 	m.albedo_texture = tex
 
 func _build_environment() -> void:
