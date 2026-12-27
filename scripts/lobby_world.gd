@@ -7,6 +7,7 @@ const FOLIAGE_SHADER: Shader = preload("res://assets/shaders/foliage_cutout.gdsh
 
 const STOREFRONT_SCENE: PackedScene = preload("res://assets/modelos/fachada_comercial.glb")
 const RESTAURANT_SCENE: PackedScene = preload("res://assets/modelos/lanchonete_burgerpiz.glb")
+const RUN_ICON: Texture2D = preload("res://assets/ui/run.svg")
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -25,9 +26,9 @@ const NORTH_SIDEWALK_DEPTH := 3.0
 # Fachadas ficam rente à calçada norte; interiores ficam ao norte da fachada.
 const RESTAURANT_ORIGIN := Vector3(-21.0, 0.0, -38.44)
 const STORE_ORIGIN := Vector3(21.0, 0.0, -11.225)
-const STORE_SCALE := Vector3(1.4, 1.0, 1.35)
+const STORE_SCALE := Vector3(1.75, 1.0, 1.7)
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
-const STORE_DOORWAY := AABB(Vector3(22.4, 0.04, -15.8), Vector3(2.73, 2.45, 5.4))
+const STORE_DOORWAY := AABB(Vector3(22.95, 0.04, -16.7), Vector3(3.0, 2.45, 6.6))
 
 var _asphalt_material: StandardMaterial3D
 var _concrete_material: StandardMaterial3D
@@ -181,11 +182,11 @@ func _place_shops() -> void:
 	for item in storefront.find_children("*", "MeshInstance3D", true, false):
 		(item as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var store_tris := _add_trimesh_collision(storefront, STORE_DOORWAY, "StorefrontCollision")
-	_add_box("StoreFloor", Vector3(21.1, 0.008, -13.35), Vector3(10.0, 0.016, 5.45), _concrete_material, false)
-	_add_box("StoreCeiling", Vector3(21.1, 3.18, -13.35), Vector3(10.0, 0.12, 5.6), _solid_material(Color(0.82, 0.8, 0.76), 0.9), false)
+	_add_box("StoreFloor", Vector3(21.1, 0.008, -14.34), Vector3(13.0, 0.016, 6.0), _concrete_material, false)
+	_add_box("StoreCeiling", Vector3(21.1, 3.18, -14.34), Vector3(13.0, 0.12, 6.1), _solid_material(Color(0.82, 0.8, 0.76), 0.9), false)
 
 	_add_interior_light("RestaurantInteriorLight", Vector3(-18.0, 3.4, -27.0), 24.0)
-	_add_interior_light("StoreInteriorLight", Vector3(21.5, 2.9, -13.4), 12.0)
+	_add_interior_light("StoreInteriorLight", Vector3(22.0, 2.9, -14.1), 15.0)
 	print("Shop filter: BurgerPiz %d MeshInstances kept out of 770; collision tris restaurant=%d store=%d" % [visible_meshes, restaurant_tris, store_tris])
 
 func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
@@ -495,20 +496,22 @@ func _build_hud() -> void:
 	joystick.anchor_top = 1.0
 	joystick.anchor_bottom = 1.0
 	joystick.offset_left = 22.0
-	joystick.offset_right = 174.0
-	joystick.offset_top = -190.0
+	joystick.offset_right = 206.0
+	joystick.offset_top = -222.0
 	joystick.offset_bottom = -38.0
-	joystick.custom_minimum_size = Vector2(152.0, 152.0)
+	joystick.custom_minimum_size = Vector2(184.0, 184.0)
 	overlay.add_child(joystick)
 
 	var sprint_button := Button.new()
 	sprint_button.name = "SprintButton"
+	sprint_button.icon = RUN_ICON
+	sprint_button.add_theme_constant_override("icon_max_width", 30)
 	sprint_button.text = "CORRER"
-	sprint_button.anchor_left = 0.84
+	sprint_button.anchor_left = 0.79
 	sprint_button.anchor_right = 0.96
 	sprint_button.anchor_top = 1.0
 	sprint_button.anchor_bottom = 1.0
-	sprint_button.offset_top = -98.0
+	sprint_button.offset_top = -104.0
 	sprint_button.offset_bottom = -38.0
 	sprint_button.add_theme_stylebox_override("normal", _panel_style(Color(0.11, 0.22, 0.21, 0.88)))
 	sprint_button.add_theme_stylebox_override("pressed", _panel_style(Color(0.22, 0.37, 0.31, 0.94)))

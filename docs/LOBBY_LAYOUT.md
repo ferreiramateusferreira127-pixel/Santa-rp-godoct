@@ -13,7 +13,7 @@ A cena procedural está em `scripts/lobby_world.gd`, carregada por `scenes/main.
 | Jogador | Spawn em (0, 0,08, 10), olhando para as lojas; câmera em primeira pessoa |
 | Lanchonete BurgerPiz | Raiz em (−21, 0, −38,44), sem rotação: placa e vitrine voltadas para a rua, frente rente à calçada (Z ≈ −13) |
 | Porta da lanchonete | Vão aberto na vitrine em X −20,4 a −18,6; leva ao salão de mesas, balcão e área dos banheiros |
-| Loja Zelezares | Raiz em (21, 0, −11,225), escala X 1,4/Z 1,35: salão maior, com piso de 10 × 5,45 m e teto/luz ajustados |
+| Loja Zelezares | Raiz em (21, 0, −11,225), escala X 1,75/Z 1,7: salão maior, com piso de 13 × 6 m e teto/luz ajustados |
 | Porta da loja | Entrada frontal mantida aberta e corredor de colisão livre até o interior; a fachada e as vitrines continuam sólidas fora da porta |
 | Estacionamento | Asfalto com vagas marcadas atrás da lanchonete (Z ≈ −44 a −55) |
 
@@ -25,7 +25,7 @@ Cada loja tem colisão estática gerada a partir dos próprios triângulos visí
 
 ## Controles
 
-No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda move, arrastar a metade direita olha e o botão `CORRER` ativa o sprint. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
+No desktop, `WASD` move, `Shift` corre, setas giram/ajustam a câmera e o botão direito com arraste controla o olhar. No toque, o joystick à esquerda permite avanço, recuo e movimento lateral com indicadores nas quatro direções; arrastar a metade direita olha e o botão `CORRER` com ícone de corrida ativa o sprint. O FOV é limitado em telas ultrawide (20:9 ou mais), evitando que postes e paredes pareçam inclinados.
 
 ## Direção visual, animação e otimização
 

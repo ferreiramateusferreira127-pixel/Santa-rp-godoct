@@ -24,8 +24,8 @@ func run_tests() -> void:
 	_check(lobby.get_node_or_null("RestaurantInteriorLight") != null and lobby.get_node_or_null("StoreInteriorLight") != null, "iluminação interna presente")
 	var store_floor := lobby.get_node_or_null("StoreFloor") as MeshInstance3D
 	var store_floor_mesh := store_floor.mesh as BoxMesh if store_floor != null else null
-	_check(store.scale.is_equal_approx(Vector3(1.4, 1.0, 1.35)), "loja ampliada mantendo altura original")
-	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 10.0 and store_floor_mesh.size.z >= 5.4, "piso interno acompanha a loja ampliada")
+	_check(store.scale.is_equal_approx(Vector3(1.75, 1.0, 1.7)), "loja ampliada mantendo altura original")
+	_check(store_floor_mesh != null and store_floor_mesh.size.x >= 13.0 and store_floor_mesh.size.z >= 6.0, "piso interno acompanha a loja ampliada")
 	if player == null:
 		lobby.queue_free()
 		await process_frame
@@ -83,7 +83,7 @@ func run_tests() -> void:
 	# Loja de roupas.
 	var store_wall := await _walk_north(player, Vector3(19.0, 0.08, -9.3), 40)
 	_check(store_wall > -11.3, "vitrine da loja bloqueia fora da porta (z=%.2f)" % store_wall)
-	var store_door := await _walk_north(player, Vector3(23.1, 0.08, -9.3), 60)
+	var store_door := await _walk_north(player, Vector3(24.45, 0.08, -9.3), 60)
 	_check(store_door < -12.2, "jogador entra na loja pela porta (z=%.2f)" % store_door)
 
 	# Banco: parado antes do assento, alinhado ao chão.

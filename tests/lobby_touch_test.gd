@@ -38,6 +38,40 @@ func run_tests() -> void:
 	joystick.call("_gui_input", release)
 	_check((joystick.get("value") as Vector2).length() < 0.01, "soltar toque zera o joystick")
 
+	var directions := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+	var direction_names := ["avanço", "recuo", "esquerda", "direita"]
+	for index in directions.size():
+		var direction: Vector2 = directions[index]
+		var direction_touch := InputEventScreenTouch.new()
+		direction_touch.index = 10 + index
+		direction_touch.pressed = true
+		direction_touch.position = canvas_transform * center
+		joystick.call("_gui_input", direction_touch)
+		var direction_drag := InputEventScreenDrag.new()
+		direction_drag.index = direction_touch.index
+		direction_drag.position = canvas_transform * (center + direction * radius * 0.8)
+		joystick.call("_gui_input", direction_drag)
+		var direction_value: Vector2 = joystick.get("value")
+		_check(direction_value.dot(direction) > 0.7, "joystick reconhece " + direction_names[index])
+		player.global_position = Vector3(0.0, 0.08, 10.0)
+		player.rotation.y = 0.0
+		player.velocity = Vector3.ZERO
+		for _frame in range(12): await physics_frame
+		var displacement := player.global_position - Vector3(0.0, 0.08, 10.0)
+		match direction_names[index]:
+			"avanço":
+				_check(displacement.z < -0.35, "joystick move para frente")
+			"recuo":
+				_check(displacement.z > 0.35, "joystick move para trás")
+			"esquerda":
+				_check(displacement.x < -0.35, "joystick move para esquerda")
+			"direita":
+				_check(displacement.x > 0.35, "joystick move para direita")
+		var direction_release := InputEventScreenTouch.new()
+		direction_release.index = direction_touch.index
+		direction_release.pressed = false
+		joystick.call("_gui_input", direction_release)
+
 	var old_yaw := player.rotation.y
 	var look := InputEventScreenDrag.new()
 	look.position = Vector2(0.8 * root.get_viewport().get_visible_rect().size.x, 240.0)
@@ -49,6 +83,7 @@ func run_tests() -> void:
 	_check(Input.is_action_pressed("sprint"), "botão CORRER pressiona ação sprint")
 	sprint_button.button_up.emit()
 	_check(not Input.is_action_pressed("sprint"), "botão CORRER libera ação sprint")
+	_check(sprint_button.icon != null and sprint_button.text == "CORRER", "botão CORRER mostra ícone e rótulo")
 
 	print("LOBBY_TOUCH_RESULT failures=%d" % failures)
 	lobby.queue_free()

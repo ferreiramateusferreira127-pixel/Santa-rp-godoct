@@ -9,6 +9,7 @@ const BASE_COLOR := Color(0.025, 0.055, 0.075, 0.48)
 const BASE_RING := Color(0.84, 0.91, 0.88, 0.66)
 const KNOB_COLOR := Color(0.91, 0.94, 0.89, 0.76)
 const KNOB_RING := Color(0.12, 0.25, 0.23, 0.78)
+const DIRECTION_HINT := Color(0.92, 0.96, 0.90, 0.68)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -48,7 +49,9 @@ func _update_stick(pointer: Vector2) -> void:
 	if delta.length() > radius:
 		delta = delta.normalized() * radius
 	_knob_offset = delta
-	value = Vector2(delta.x / radius, delta.y / radius)
+	value = delta / radius
+	if value.length() < 0.08:
+		value = Vector2.ZERO
 	queue_redraw()
 
 func _release_stick() -> void:
@@ -63,5 +66,15 @@ func _draw() -> void:
 	var radius: float = minf(size.x, size.y) * 0.38
 	draw_circle(center, radius, BASE_COLOR)
 	draw_arc(center, radius, 0.0, TAU, 56, BASE_RING, 2.0, true)
-	draw_circle(center + _knob_offset, radius * 0.43, KNOB_COLOR)
-	draw_arc(center + _knob_offset, radius * 0.43, 0.0, TAU, 48, KNOB_RING, 2.0, true)
+	for direction in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		_draw_direction_hint(center, direction, radius * 0.72)
+	draw_circle(center + _knob_offset, radius * 0.39, KNOB_COLOR)
+	draw_arc(center + _knob_offset, radius * 0.39, 0.0, TAU, 48, KNOB_RING, 2.0, true)
+
+func _draw_direction_hint(center: Vector2, direction: Vector2, distance: float) -> void:
+	var tip := center + direction * distance
+	var side := Vector2(-direction.y, direction.x)
+	var tail := tip - direction * 7.0
+	draw_line(tail, tip, DIRECTION_HINT, 2.0, true)
+	draw_line(tip, tip - direction * 5.0 + side * 4.0, DIRECTION_HINT, 2.0, true)
+	draw_line(tip, tip - direction * 5.0 - side * 4.0, DIRECTION_HINT, 2.0, true)
