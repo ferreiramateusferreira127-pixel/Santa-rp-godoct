@@ -11,7 +11,11 @@ const STREET_LAMP_SCENE: PackedScene = preload("res://assets/modelos/polyhaven/s
 const TRASH_CAN_SCENE: PackedScene = preload("res://assets/modelos/polyhaven/metal_trash_can/metal_trash_can_1k.gltf")
 const RUN_ICON: Texture2D = preload("res://assets/ui/run.svg")
 const HOTEL_GREETING_AUDIO: AudioStreamWAV = preload("res://assets/audio/recepcionista_hotel.wav")
-const NPC_AVATAR_SCENE: PackedScene = preload("res://assets/modelos/avatar_santa_rp_animated.glb")
+const MALE_NPC_AVATAR_SCENE: PackedScene = preload("res://assets/modelos/avatar_masculino_usuario.glb")
+const FEMALE_NPC_AVATAR_SCENE: PackedScene = preload("res://assets/modelos/avatar_feminino_usuario.glb")
+const NPC_AVATAR_HEIGHT := 1.72
+const MALE_NPC_MODEL_HEIGHT := 1.815
+const FEMALE_NPC_MODEL_HEIGHT := 1.59
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -506,73 +510,83 @@ func _place_shops() -> void:
 
 func _add_store_managers() -> void:
 	var managers := [
-		{"store": "ModasSantaAurora", "node": "BoutiqueManager", "name": "Daniela", "color": Color(0.45, 0.13, 0.24), "style": "female_manager", "position": Vector3(0.0, 0.05, -3.65)},
-		{"store": "ArmariaSantaAurora", "node": "ArmoryManager", "name": "Ricardo", "color": Color(0.17, 0.24, 0.30), "style": "manager", "position": Vector3(0.0, 0.05, -2.0)},
-		{"store": "MercadoSantaAurora", "node": "MarketManager", "name": "Valdir", "color": Color(0.16, 0.35, 0.23), "style": "manager", "position": Vector3(0.0, 0.05, -2.0)},
-		{"store": "FarmaciaSantaAurora", "node": "PharmacyManager", "name": "Bianca", "color": Color(0.13, 0.39, 0.43), "style": "female_manager", "position": Vector3(0.0, 0.05, -2.0)},
-		{"store": "OficinaSantaAurora", "node": "WorkshopManager", "name": "César", "color": Color(0.44, 0.25, 0.12), "style": "manager", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "ModasSantaAurora", "node": "BoutiqueManager", "name": "Daniela", "color": Color(0.45, 0.13, 0.24), "style": "female_manager", "gender": "Feminino", "position": Vector3(0.0, 0.05, -3.65)},
+		{"store": "ArmariaSantaAurora", "node": "ArmoryManager", "name": "Ricardo", "color": Color(0.17, 0.24, 0.30), "style": "manager", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "MercadoSantaAurora", "node": "MarketManager", "name": "Valdir", "color": Color(0.16, 0.35, 0.23), "style": "manager", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "FarmaciaSantaAurora", "node": "PharmacyManager", "name": "Bianca", "color": Color(0.13, 0.39, 0.43), "style": "female_manager", "gender": "Feminino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "OficinaSantaAurora", "node": "WorkshopManager", "name": "César", "color": Color(0.44, 0.25, 0.12), "style": "manager", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
 	]
 	for data in managers:
 		var store := get_node_or_null(String(data["store"])) as Node3D
 		if store == null:
 			push_warning("Loja ausente para NPC gerente: " + String(data["store"]))
 			continue
-		_spawn_workplace_npc(store, String(data["node"]), String(data["name"]), "GERENTE", data["position"], data["color"], String(data["style"]))
+		_spawn_workplace_npc(store, String(data["node"]), String(data["name"]), "GERENTE", data["position"], data["color"], String(data["style"]), String(data["gender"]))
 
 func _add_burgerpiz_employees(restaurant: Node3D) -> void:
 	var attendants := [
-		{"node": "Attendant_01", "name": "Lívia", "position": Vector3(-2.05, 0.04, 8.15), "color": Color(0.63, 0.16, 0.13)},
-		{"node": "Attendant_02", "name": "Rafael", "position": Vector3(0.15, 0.04, 8.15), "color": Color(0.12, 0.32, 0.38)},
+		{"node": "Attendant_01", "name": "Lívia", "position": Vector3(-2.05, 0.04, 8.15), "color": Color(0.63, 0.16, 0.13), "gender": "Feminino"},
+		{"node": "Attendant_02", "name": "Rafael", "position": Vector3(0.15, 0.04, 8.15), "color": Color(0.12, 0.32, 0.38), "gender": "Masculino"},
 	]
 	for data in attendants:
-		_spawn_workplace_npc(restaurant, String(data["node"]), String(data["name"]), "ATENDENTE", data["position"], data["color"], "attendant")
+		_spawn_workplace_npc(restaurant, String(data["node"]), String(data["name"]), "ATENDENTE", data["position"], data["color"], "attendant", String(data["gender"]))
 	var chefs := [
-		{"node": "Chef_01", "name": "Bruno", "position": Vector3(-0.65, 0.04, 5.55)},
-		{"node": "Chef_02", "name": "Caio", "position": Vector3(0.95, 0.04, 5.55)},
-		{"node": "Chef_03", "name": "Diego", "position": Vector3(2.55, 0.04, 5.55)},
-		{"node": "Chef_04", "name": "Elias", "position": Vector3(-0.65, 0.04, 3.15)},
-		{"node": "Chef_05", "name": "Fábio", "position": Vector3(0.95, 0.04, 3.15)},
-		{"node": "Chef_06", "name": "Guilherme", "position": Vector3(2.55, 0.04, 3.15)},
+		{"node": "Chef_01", "name": "Bruno", "position": Vector3(-0.65, 0.04, 5.55), "gender": "Masculino"},
+		{"node": "Chef_02", "name": "Caio", "position": Vector3(0.95, 0.04, 5.55), "gender": "Masculino"},
+		{"node": "Chef_03", "name": "Diego", "position": Vector3(2.55, 0.04, 5.55), "gender": "Feminino"},
+		{"node": "Chef_04", "name": "Elias", "position": Vector3(-0.65, 0.04, 3.15), "gender": "Feminino"},
+		{"node": "Chef_05", "name": "Fábio", "position": Vector3(0.95, 0.04, 3.15), "gender": "Masculino"},
+		{"node": "Chef_06", "name": "Guilherme", "position": Vector3(2.55, 0.04, 3.15), "gender": "Feminino"},
 	]
 	for data in chefs:
-		_spawn_workplace_npc(restaurant, String(data["node"]), String(data["name"]), "COZINHEIRO", data["position"], Color(0.89, 0.86, 0.76), "chef")
+		_spawn_workplace_npc(restaurant, String(data["node"]), String(data["name"]), "COZINHEIRO", data["position"], Color(0.89, 0.86, 0.76), "chef", String(data["gender"]))
 
-func _spawn_workplace_npc(parent: Node3D, node_name: String, employee_name: String, job_title: String, at: Vector3, uniform_color: Color, style: String) -> Node3D:
+func _spawn_workplace_npc(parent: Node3D, node_name: String, employee_name: String, job_title: String, at: Vector3, uniform_color: Color, style: String, gender: String) -> Node3D:
 	var employee := Node3D.new()
 	employee.name = node_name
 	employee.position = at
 	employee.set_meta("employee_name", employee_name)
 	employee.set_meta("job_title", job_title)
 	employee.set_meta("uniform_style", style)
+	employee.set_meta("employee_gender", gender)
+	employee.set_meta("employee_color", uniform_color)
 	parent.add_child(employee)
-	var avatar := NPC_AVATAR_SCENE.instantiate() as Node3D
+	var is_feminine := gender == "Feminino"
+	var avatar_scene := FEMALE_NPC_AVATAR_SCENE if is_feminine else MALE_NPC_AVATAR_SCENE
+	var avatar := avatar_scene.instantiate() as Node3D
 	avatar.name = "EmployeeAvatar"
-	avatar.scale = Vector3.ONE * 1.46
-	avatar.rotation.y = -PI * 0.5
+	avatar.scale = Vector3.ONE * (NPC_AVATAR_HEIGHT / FEMALE_NPC_MODEL_HEIGHT if is_feminine else NPC_AVATAR_HEIGHT / MALE_NPC_MODEL_HEIGHT)
+	avatar.rotation.y = 0.0
+	avatar.set_meta("profile_gender", gender)
+	avatar.set_meta("model_resource", "res://assets/modelos/avatar_feminino_usuario.glb" if is_feminine else "res://assets/modelos/avatar_masculino_usuario.glb")
 	employee.add_child(avatar)
-	var animation_players := avatar.find_children("*", "AnimationPlayer", true, false)
-	if not animation_players.is_empty():
-		var animation_player := animation_players[0] as AnimationPlayer
-		if animation_player.has_animation("walk"):
-			animation_player.play("walk")
-			animation_player.seek(1.18, true)
-			animation_player.pause()
-	if style == "female_manager":
-		_add_feminine_npc_style(avatar, employee_name, uniform_color, uniform_color.darkened(0.42))
-	else:
-		_add_uniform_to_npc(avatar, employee_name, job_title, uniform_color, style)
+	if not is_feminine:
+		_relax_male_npc_pose(avatar)
+	_add_employee_badge(avatar, employee_name, uniform_color)
 	var name_tag := Label3D.new()
 	name_tag.name = "EmployeeNameTag"
 	name_tag.text = employee_name + "\n" + job_title
 	name_tag.font_size = 17
 	name_tag.pixel_size = 0.005
-	name_tag.position = Vector3(0.0, 1.78, 0.0)
+	name_tag.position = Vector3(0.0, 1.86, 0.0)
 	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_tag.modulate = Color(0.98, 0.94, 0.81)
 	name_tag.outline_size = 4
 	name_tag.outline_modulate = Color(0.03, 0.05, 0.05)
 	employee.add_child(name_tag)
 	return employee
+
+func _relax_male_npc_pose(avatar: Node3D) -> void:
+	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		return
+	for bone_name in ["LeftArm_013", "RightArm_039"]:
+		var bone_index := skeleton.find_bone(bone_name)
+		if bone_index < 0:
+			continue
+		var direction := -1.0 if bone_name == "LeftArm_013" else 1.0
+		skeleton.set_bone_pose_rotation(bone_index, skeleton.get_bone_pose_rotation(bone_index) * Quaternion(Vector3.RIGHT, deg_to_rad(70.0 * direction)))
+	skeleton.force_update_all_bone_transforms()
 
 func _add_uniform_to_npc(avatar: Node3D, employee_name: String, job_title: String, uniform_color: Color, style: String) -> void:
 	var shirt := CapsuleMesh.new()
@@ -629,16 +643,16 @@ func _add_feminine_npc_style(avatar: Node3D, employee_name: String, blouse_color
 	_add_npc_uniform_mesh(avatar, "FeminineSkirt", skirt, skirt_material, Vector3(0.0, 0.39, 0.0), Vector3(0.8, 1.0, 1.0))
 	_add_employee_badge(avatar, employee_name)
 
-func _add_employee_badge(avatar: Node3D, employee_name: String) -> void:
+func _add_employee_badge(avatar: Node3D, employee_name: String, badge_color: Color = Color(0.83, 0.68, 0.38)) -> void:
 	var plate := BoxMesh.new()
-	plate.size = Vector3(0.035, 0.105, 0.22)
-	_add_npc_uniform_mesh(avatar, "NameBadgePlate", plate, _solid_material(Color(0.83, 0.68, 0.38), 0.42), Vector3(0.19, 0.63, 0.0), Vector3.ONE)
+	plate.size = Vector3(0.16, 0.085, 0.025)
+	_add_npc_uniform_mesh(avatar, "NameBadgePlate", plate, _solid_material(badge_color, 0.42), Vector3(0.16, 1.21, 0.17), Vector3.ONE)
 	var badge_text := Label3D.new()
 	badge_text.name = "NameBadgeText"
 	badge_text.text = employee_name.to_upper()
-	badge_text.font_size = 9
-	badge_text.pixel_size = 0.006
-	badge_text.position = Vector3(0.22, 0.63, 0.0)
+	badge_text.font_size = 7
+	badge_text.pixel_size = 0.003
+	badge_text.position = Vector3(0.16, 1.21, 0.19)
 	badge_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge_text.modulate = Color(0.08, 0.11, 0.10)
 	avatar.add_child(badge_text)
@@ -740,19 +754,13 @@ func _build_hotel_reception() -> void:
 	proximity.shape = proximity_shape
 	proximity.position.y = 1.0
 	receptionist.add_child(proximity)
-	var avatar := NPC_AVATAR_SCENE.instantiate() as Node3D
+	var avatar := FEMALE_NPC_AVATAR_SCENE.instantiate() as Node3D
 	avatar.name = "ReceptionistAvatar"
-	avatar.scale = Vector3.ONE * 1.56
-	avatar.rotation.y = -PI * 0.5
+	avatar.scale = Vector3.ONE * (NPC_AVATAR_HEIGHT / FEMALE_NPC_MODEL_HEIGHT)
+	avatar.rotation.y = 0.0
+	avatar.set_meta("profile_gender", "Feminino")
+	avatar.set_meta("model_resource", "res://assets/modelos/avatar_feminino_usuario.glb")
 	receptionist.add_child(avatar)
-	_add_feminine_npc_style(avatar, "Ana", Color(0.12, 0.37, 0.35), Color(0.10, 0.24, 0.25))
-	var animations := avatar.find_children("*", "AnimationPlayer", true, false)
-	if not animations.is_empty():
-		var animation_player := animations[0] as AnimationPlayer
-		if animation_player.has_animation("walk"):
-			animation_player.play("walk")
-			animation_player.seek(1.0, true)
-			animation_player.pause()
 	_hotel_subtitle = Label3D.new()
 	_hotel_subtitle.name = "ReceptionistGreetingSubtitle"
 	_hotel_subtitle.text = "Olá, seja muito bem-vindo ao Hotel Santa Aurora!\nEu sou a Ana, recepcionista."

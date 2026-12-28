@@ -40,11 +40,12 @@ func run_tests() -> void:
 		var female_visuals := player.get_node_or_null("AvatarVisuals") as Node3D if player != null else null
 		var female_skeleton := female_visuals.find_child("Skeleton3D", true, false) as Skeleton3D if female_visuals != null else null
 		var female_animation := female_visuals.find_child("AnimationPlayer", true, false) as AnimationPlayer if female_visuals != null else null
+		var female_walk_name := String(player.get("_avatar_walk_animation_name")) if player != null else ""
 		var female_meshes := female_visuals.find_children("*", "MeshInstance3D", true, false) if female_visuals != null else []
 		_check(selection != null and not selection.visible and joystick != null and joystick.visible and (lobby.get_node("HUD/Overlay/SprintButton") as Button).visible, "JOGAR libera o HUD e os controles de movimento")
-		_check(female_visuals != null and female_visuals.get_meta("profile_gender", "") == "Feminino" and female_visuals.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_santa_rp.glb", "seleção feminina carrega a cena GLB de mulher adulta, não acessórios sobre o avatar masculino")
-		_check(female_skeleton != null and female_skeleton.get_bone_count() == 17 and female_skeleton.find_bone("LeftUpperLeg") >= 0 and female_skeleton.find_bone("RightUpperLeg") >= 0 and female_meshes.size() == 1 and female_visuals.get_node_or_null("ProfileSkin") == null, "modelo feminino tem corpo/rig independentes e sem sobreposição de malhas")
-		_check(female_animation != null and female_animation.has_animation("walk") and female_animation.has_animation("idle-subtle") and female_animation.current_animation == "idle-subtle" and female_animation.is_playing(), "modelo feminino tem caminhada e repouso naturais ativos")
+		_check(female_visuals != null and female_visuals.get_meta("profile_gender", "") == "Feminino" and female_visuals.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_usuario.glb", "seleção feminina carrega o arquivo enviado, sem acessórios sobre o avatar masculino")
+		_check(female_skeleton != null and female_skeleton.get_bone_count() == 25 and female_skeleton.find_bone("LeftUpLeg_01") >= 0 and female_skeleton.find_bone("RightArm_017") >= 0 and female_meshes.size() == 1, "modelo feminino tem corpo/rig independentes e malha sem sobreposição")
+		_check(female_animation != null and female_walk_name.to_lower().contains("walk") and female_animation.has_animation(female_walk_name) and not female_animation.is_playing(), "modelo feminino mantém a caminhada embutida e repousa naturalmente sem andar parado")
 		_check(player != null and String(player.get("_profile_name")) == "Mateus_Tavares" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus_Tavares", "nome e gênero selecionados são aplicados ao personagem")
 		_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 		_check(female_skeleton != null, "avatar feminino importado com esqueleto humano independente")
@@ -68,7 +69,8 @@ func run_tests() -> void:
 	_check(hotel != null and hotel.get_node_or_null("HotelReceptionStructureCollision") is StaticBody3D and receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar") != null, "hotel tem recepção construída e NPC humano")
 	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
 	_check(hotel_voice != null and hotel_voice.stream != null and hotel_voice.max_distance >= 18.0 and receptionist.get_node_or_null("ReceptionistGreetingSubtitle") is Label3D, "NPC tem voz 3D audível e legenda sincronizada")
-	_check(receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar/AnaStyleHairCap") is MeshInstance3D and receptionist.get_node_or_null("ReceptionistAvatar/FeminineSkirt") is MeshInstance3D, "Ana tem cabelo longo e roupa feminina, mantendo avatar e voz")
+	var ana_avatar := receptionist.get_node_or_null("ReceptionistAvatar") as Node3D if receptionist != null else null
+	_check(ana_avatar != null and ana_avatar.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_usuario.glb" and ana_avatar.find_children("*", "MeshInstance3D", true, false).size() == 1 and receptionist.get_node_or_null("ReceptionistAvatar/AnaStyleHairCap") == null, "Ana usa o modelo feminino enviado sem cabelo ou roupa falsa sobrepostos, mantendo a voz")
 	var viewport: Viewport = lobby.get_viewport()
 	var original_viewport_size: Vector2i = viewport.size
 	viewport.size = Vector2i(320, 720)
@@ -80,34 +82,43 @@ func run_tests() -> void:
 	await process_frame
 	_check(lobby.get_node_or_null("BackPlazaBuildingCollision_Building_01") is StaticBody3D and lobby.get_node_or_null("BackPlazaBuildingCollision_Building_02") is StaticBody3D, "os dois edifícios ao fundo agora bloqueiam a passagem")
 	var manager_paths := ["ModasSantaAurora/BoutiqueManager", "ArmariaSantaAurora/ArmoryManager", "MercadoSantaAurora/MarketManager", "FarmaciaSantaAurora/PharmacyManager", "OficinaSantaAurora/WorkshopManager"]
-	var managers_have_distinct_uniforms_and_badges := true
-	var manager_uniform_colors: Array[Color] = []
+	var managers_have_proportional_models_and_badges := true
+	var manager_badge_colors: Array[Color] = []
 	for manager_path in manager_paths:
 		var manager := lobby.get_node_or_null(manager_path) as Node3D
 		var badge := manager.find_child("NameBadgeText", true, false) as Label3D if manager != null else null
-		var uniform := manager.find_child("UniformJacket", true, false) as MeshInstance3D if manager != null else null
-		if manager == null or badge == null or badge.text.is_empty():
-			managers_have_distinct_uniforms_and_badges = false
-		elif uniform != null and uniform.material_override is StandardMaterial3D:
-			manager_uniform_colors.append((uniform.material_override as StandardMaterial3D).albedo_color)
-		elif manager.find_child("FeminineBlouse", true, false) == null:
-			managers_have_distinct_uniforms_and_badges = false
-	var distinct_uniform_colors := {}
-	for uniform_color in manager_uniform_colors:
-		distinct_uniform_colors[uniform_color.to_html()] = true
-	_check(managers_have_distinct_uniforms_and_badges and manager_uniform_colors.size() >= 3 and distinct_uniform_colors.size() >= 3, "cinco lojas têm gerentes, uniformes de cores distintas e crachás com nomes")
+		var manager_avatar := manager.get_node_or_null("EmployeeAvatar") as Node3D if manager != null else null
+		var source_model := String(manager_avatar.get_meta("model_resource", "")) if manager_avatar != null else ""
+		var badge_plate := manager.find_child("NameBadgePlate", true, false) as MeshInstance3D if manager != null else null
+		if manager_avatar == null or source_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or badge == null or badge.text.is_empty() or manager.find_child("UniformJacket", true, false) != null or manager.find_child("FeminineBlouse", true, false) != null:
+			managers_have_proportional_models_and_badges = false
+		if badge_plate != null and badge_plate.material_override is StandardMaterial3D:
+			manager_badge_colors.append((badge_plate.material_override as StandardMaterial3D).albedo_color)
+	var distinct_badge_colors := {}
+	for badge_color in manager_badge_colors:
+		distinct_badge_colors[badge_color.to_html()] = true
+	_check(managers_have_proportional_models_and_badges and manager_badge_colors.size() == 5 and distinct_badge_colors.size() >= 3, "cinco lojas têm gerentes com modelos proporcionais e crachás coloridos distintos")
 	var attendants := restaurant.find_children("Attendant_*", "Node3D", true, false) if restaurant != null else []
 	var chefs := restaurant.find_children("Chef_*", "Node3D", true, false) if restaurant != null else []
 	_check(attendants.size() == 2 and chefs.size() == 6, "BurgerPiz recebe exatamente dois atendentes e seis cozinheiros")
 	var staff_badges_present := true
 	var staff_are_nonblocking := true
+	var staff_models_valid := true
+	var staff_model_genders := {}
 	for staff in attendants + chefs:
 		var staff_node := staff as Node3D
 		if staff_node.find_child("NameBadgeText", true, false) == null:
 			staff_badges_present = false
 		if not staff_node.find_children("*", "CollisionShape3D", true, false).is_empty():
 			staff_are_nonblocking = false
-	_check(staff_badges_present and staff_are_nonblocking, "atendentes e cozinheiros usam crachá com nome e não bloqueiam circulação")
+		var staff_avatar := staff_node.get_node_or_null("EmployeeAvatar") as Node3D
+		var staff_model := String(staff_avatar.get_meta("model_resource", "")) if staff_avatar != null else ""
+		if staff_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or staff_avatar.find_child("UniformJacket", true, false) != null or staff_avatar.find_child("WorkApron", true, false) != null or staff_avatar.find_child("FeminineBlouse", true, false) != null:
+			staff_models_valid = false
+		elif absf(staff_avatar.scale.y - (1.72 / 1.815 if staff_model.ends_with("avatar_masculino_usuario.glb") else 1.72 / 1.59)) > 0.01:
+			staff_models_valid = false
+		staff_model_genders[staff_model] = true
+	_check(staff_badges_present and staff_are_nonblocking and staff_models_valid and staff_model_genders.size() == 2, "atendentes e cozinheiros usam os dois modelos proporcionais enviados, sem sobreposições, com crachás e sem bloquear circulação")
 
 	var accessible_shops_are_complete := true
 	for building in [armory, market, pharmacy, workshop]:
@@ -271,17 +282,19 @@ func run_tests() -> void:
 		_check(String(lobby.get("_active_activity")) == "slide" and context_button.text == "SAIR", "BRINCAR inicia o ciclo e troca o botão para SAIR")
 		_check((player.get_node("BodyCollision") as CollisionShape3D).disabled and bool(player.get("_interaction_locked")), "movimento e colisão do jogador são bloqueados durante a brincadeira")
 		var activity_skeleton := player.get_node("AvatarVisuals").find_child("Skeleton3D", true, false) as Skeleton3D
-		var arm_bone_name := "LeftUpperArm" if String(player.get("_profile_gender")) == "Feminino" else "L_Upperarm"
+		var activity_gender := String(player.get("_profile_gender"))
+		var arm_bone_name := "LeftArm_013"
 		var arm_index := activity_skeleton.find_bone(arm_bone_name) if activity_skeleton != null else -1
 		var neutral_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
-		var thigh_bone_name := "LeftUpperLeg" if String(player.get("_profile_gender")) == "Feminino" else "L_Thigh"
+		var thigh_bone_name := "LeftUpLeg_01" if activity_gender == "Feminino" else "LeftUpLeg_063"
 		var thigh_index := activity_skeleton.find_bone(thigh_bone_name) if activity_skeleton != null else -1
 		var neutral_thigh_rotation := activity_skeleton.get_bone_pose_rotation(thigh_index) if thigh_index >= 0 else Quaternion.IDENTITY
 		for _frame in range(18):
 			await physics_frame
 		_check(player.global_position.distance_to(activity_start) > 0.12, "personagem sobe e desce no ciclo do escorregador")
 		var animation_player := player.get_node("AvatarVisuals").find_child("AnimationPlayer", true, false) as AnimationPlayer
-		_check(String(player.get("_activity_pose_name")) == "slide_approach" and animation_player != null and animation_player.is_playing() and animation_player.current_animation == "walk", "aproximação do escorregador usa a animação walk do rig")
+		var walk_animation_name := String(player.get("_avatar_walk_animation_name"))
+		_check(String(player.get("_activity_pose_name")) == "slide_approach" and animation_player != null and animation_player.is_playing() and animation_player.current_animation == walk_animation_name, "aproximação do escorregador usa a caminhada importada do rig")
 		var activity_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
 		_check(arm_index >= 0 and absf(neutral_arm_rotation.dot(activity_arm_rotation)) < 0.999, "o rig corporal anima junto com o deslocamento no escorregador")
 		lobby.set("_activity_elapsed", 7.2)
