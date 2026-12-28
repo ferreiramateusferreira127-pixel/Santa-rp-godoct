@@ -37,15 +37,17 @@ func run_tests() -> void:
 		name_input.text = "Mateus_Tavares"
 		lobby.call("_start_game_from_selection")
 		await physics_frame
-	var female_skin := player.get_node_or_null("AvatarVisuals/ProfileSkin") as Node3D if player != null else null
-	var female_skeleton := player.get_node_or_null("AvatarVisuals/Armature/Skeleton3D") as Skeleton3D if player != null else null
-	var hair_attachment := female_skeleton.get_node_or_null("ProfileSkin_LongHairCap") as BoneAttachment3D if female_skeleton != null else null
-	var skirt_attachment := female_skeleton.get_node_or_null("ProfileSkin_FeminineSkirt") as BoneAttachment3D if female_skeleton != null else null
-	_check(selection != null and not selection.visible and joystick != null and joystick.visible and (lobby.get_node("HUD/Overlay/SprintButton") as Button).visible, "JOGAR libera o HUD e os controles de movimento")
-	_check(female_skin != null and hair_attachment != null and hair_attachment.get_node_or_null("LongHairCap") is MeshInstance3D and skirt_attachment != null and skirt_attachment.get_node_or_null("FeminineSkirt") is MeshInstance3D, "skin feminina usa peças menores presas ao rig do avatar")
-	_check(player != null and String(player.get("_profile_name")) == "Mateus_Tavares" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus_Tavares", "nome e gênero selecionados são aplicados ao personagem")
-	_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
-	_check(lobby.get_node_or_null("Player/AvatarVisuals/Armature/Skeleton3D") is Skeleton3D, "avatar realista GLB importado com esqueleto")
+		var female_visuals := player.get_node_or_null("AvatarVisuals") as Node3D if player != null else null
+		var female_skeleton := female_visuals.find_child("Skeleton3D", true, false) as Skeleton3D if female_visuals != null else null
+		var female_animation := female_visuals.find_child("AnimationPlayer", true, false) as AnimationPlayer if female_visuals != null else null
+		var female_meshes := female_visuals.find_children("*", "MeshInstance3D", true, false) if female_visuals != null else []
+		_check(selection != null and not selection.visible and joystick != null and joystick.visible and (lobby.get_node("HUD/Overlay/SprintButton") as Button).visible, "JOGAR libera o HUD e os controles de movimento")
+		_check(female_visuals != null and female_visuals.get_meta("profile_gender", "") == "Feminino" and female_visuals.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_santa_rp.glb", "seleção feminina carrega a cena GLB de mulher adulta, não acessórios sobre o avatar masculino")
+		_check(female_skeleton != null and female_skeleton.get_bone_count() == 17 and female_skeleton.find_bone("LeftUpperLeg") >= 0 and female_skeleton.find_bone("RightUpperLeg") >= 0 and female_meshes.size() == 1 and female_visuals.get_node_or_null("ProfileSkin") == null, "modelo feminino tem corpo/rig independentes e sem sobreposição de malhas")
+		_check(female_animation != null and female_animation.has_animation("walk") and female_animation.has_animation("idle-subtle") and female_animation.current_animation == "idle-subtle" and female_animation.is_playing(), "modelo feminino tem caminhada e repouso naturais ativos")
+		_check(player != null and String(player.get("_profile_name")) == "Mateus_Tavares" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus_Tavares", "nome e gênero selecionados são aplicados ao personagem")
+		_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
+		_check(female_skeleton != null, "avatar feminino importado com esqueleto humano independente")
 	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
 	var context_button := lobby.get_node_or_null("HUD/Overlay/ContextInteractionButton") as Button
@@ -252,7 +254,7 @@ func run_tests() -> void:
 	_check(bool(lobby.get("_hotel_room_rented")) and (lobby.get("_dialogue_message") as Label).text.contains("reservado"), "aluguel local mostra confirmação visual de reserva")
 	lobby.call("_close_hotel_dialogue")
 
-	# O botão contextual inicia um ciclo de subida/descida e vira SAIR.
+	# O botão contextual inicia aproximação, subida, virada, descida e retorno; depois vira SAIR.
 	var slide_zone: Area3D
 	for zone in interaction_zones:
 		if zone.get_meta("activity_id") == "slide":
@@ -269,38 +271,54 @@ func run_tests() -> void:
 		_check(String(lobby.get("_active_activity")) == "slide" and context_button.text == "SAIR", "BRINCAR inicia o ciclo e troca o botão para SAIR")
 		_check((player.get_node("BodyCollision") as CollisionShape3D).disabled and bool(player.get("_interaction_locked")), "movimento e colisão do jogador são bloqueados durante a brincadeira")
 		var activity_skeleton := player.get_node("AvatarVisuals").find_child("Skeleton3D", true, false) as Skeleton3D
-		var arm_index := activity_skeleton.find_bone("L_Upperarm") if activity_skeleton != null else -1
+		var arm_bone_name := "LeftUpperArm" if String(player.get("_profile_gender")) == "Feminino" else "L_Upperarm"
+		var arm_index := activity_skeleton.find_bone(arm_bone_name) if activity_skeleton != null else -1
 		var neutral_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
+		var thigh_bone_name := "LeftUpperLeg" if String(player.get("_profile_gender")) == "Feminino" else "L_Thigh"
+		var thigh_index := activity_skeleton.find_bone(thigh_bone_name) if activity_skeleton != null else -1
+		var neutral_thigh_rotation := activity_skeleton.get_bone_pose_rotation(thigh_index) if thigh_index >= 0 else Quaternion.IDENTITY
 		for _frame in range(18):
 			await physics_frame
 		_check(player.global_position.distance_to(activity_start) > 0.12, "personagem sobe e desce no ciclo do escorregador")
 		var animation_player := player.get_node("AvatarVisuals").find_child("AnimationPlayer", true, false) as AnimationPlayer
-		_check(String(player.get("_activity_pose_name")).begins_with("slide_") and animation_player != null and not animation_player.is_playing(), "escorregador usa pose própria pausada, não o ciclo de caminhada")
+		_check(String(player.get("_activity_pose_name")) == "slide_approach" and animation_player != null and animation_player.is_playing() and animation_player.current_animation == "walk", "aproximação do escorregador usa a animação walk do rig")
 		var activity_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
-		_check(arm_index >= 0 and absf(neutral_arm_rotation.dot(activity_arm_rotation)) < 0.999, "pose do brinquedo modifica o rig corporal em vez de só mover a raiz")
-		lobby.set("_activity_elapsed", 3.6)
+		_check(arm_index >= 0 and absf(neutral_arm_rotation.dot(activity_arm_rotation)) < 0.999, "o rig corporal anima junto com o deslocamento no escorregador")
+		lobby.set("_activity_elapsed", 7.2)
 		lobby.call("_update_playground_activity", 0.0)
-		_check(String(lobby.get("_activity_stage")) == "slide_sit", "ciclo do escorregador inclui a virada e a posição sentada")
+		_check(String(lobby.get("_activity_stage")) == "slide_sit", "ciclo inclui dez degraus menores, virada e transição sentada")
+		var seated_thigh_rotation := activity_skeleton.get_bone_pose_rotation(thigh_index) if thigh_index >= 0 else Quaternion.IDENTITY
+		_check(thigh_index >= 0 and absf(neutral_thigh_rotation.dot(seated_thigh_rotation)) < 0.98, "pose sentada flexiona o rig feminino, em vez de mover só a cápsula")
 		var seated_position := player.global_position
-		lobby.set("_activity_elapsed", 4.5)
+		lobby.set("_activity_elapsed", 8.3)
 		lobby.call("_update_playground_activity", 0.0)
 		_check(String(lobby.get("_activity_stage")) == "slide_descent" and player.global_position.z > seated_position.z + 0.2, "depois de sentar, o personagem desliza de frente pela rampa")
 		context_button.pressed.emit()
 		await physics_frame
 		_check(String(lobby.get("_active_activity")).is_empty() and not (player.get_node("BodyCollision") as CollisionShape3D).disabled and not bool(player.get("_interaction_locked")), "SAIR restaura colisão e movimento do jogador")
 
-	# Validar também os movimentos contínuos do balanço, trepa-trepa e gangorra.
-	for zone in interaction_zones:
-		var activity_id := String(zone.get_meta("activity_id"))
-		if activity_id == "slide":
-			continue
-		player.global_position = zone.global_position + Vector3(0.0, 0.08, 1.6)
-		lobby.call("_start_playground_activity", zone)
-		var position_before_cycle := player.global_position
-		var activity_frames := 72 if activity_id == "swing" else 12
-		for _frame in range(activity_frames):
-			await physics_frame
-		_check(String(lobby.get("_active_activity")) == activity_id and player.global_position.distance_to(position_before_cycle) > 0.025, activity_id + " tem ciclo de animação contínuo")
+		# Validar também os movimentos contínuos do balanço, trepa-trepa e gangorra.
+		for zone in interaction_zones:
+			var activity_id := String(zone.get_meta("activity_id"))
+			if activity_id == "slide":
+				continue
+			player.global_position = zone.global_position + Vector3(0.0, 0.08, 1.6)
+			lobby.call("_start_playground_activity", zone)
+			var position_before_cycle := player.global_position
+			if activity_id == "swing":
+				await physics_frame
+				_check(player.global_position.distance_to(position_before_cycle) < 0.12, "montagem do balanço começa sem teletransportar o personagem")
+				for _frame in range(180):
+					await physics_frame
+				var swing_angle_before := float(lobby.get("_swing_angle"))
+				for _frame in range(45):
+					await physics_frame
+				var swing_angle_after := float(lobby.get("_swing_angle"))
+				_check(String(lobby.get("_activity_stage")) == "swing_pump" and absf(swing_angle_after - swing_angle_before) > 0.02, "balanço oscila como pêndulo e sincroniza a pose corporal")
+			else:
+				for _frame in range(12):
+					await physics_frame
+			_check(String(lobby.get("_active_activity")) == activity_id and player.global_position.distance_to(position_before_cycle) > 0.025, activity_id + " tem ciclo de animação contínuo")
 		lobby.call("_stop_playground_activity")
 		await physics_frame
 

@@ -1,0 +1,8 @@
+Avatar feminino — procedência
+
+O arquivo avatar_feminino_santa_rp.glb foi baixado gratuitamente da página pública “Woman in Casual Clothes”, da Mint:
+https://mint.gg/free-3d-models/woman-in-casual-clothes
+
+A página informa licença CC0 1.0 Universal (uso comercial permitido e atribuição não obrigatória) e disponibiliza a opção gratuita “Get it moving”. O GLB integrado contém esqueleto humano, caminhada, repouso e outros clips de animação. Não foi usada geração ou rigagem paga.
+
+O GLB inclui as imagens diffuse, normal e ORM embutidas. O importador do Godot pode gerar cópias JPG auxiliares ao lado do arquivo; o GLB continua sendo a fonte original e essas cópias podem ser recriadas ao reimportar.
