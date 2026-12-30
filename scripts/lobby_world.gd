@@ -39,7 +39,7 @@ const CITY_CROSS_STREET_X := 102.0
 const BOUTIQUE_SCALE := 1.18
 const STOREFRONT_SCALE := 1.15
 const BACK_BUILDING_SCALE := 1.14
-const PLAYER_FACING_YAW := PI * 0.5
+const PLAYER_FACING_YAW := PI
 const FEMALE_PLAYER_FACING_YAW := PI
 const PLAYER_SEATED_PELVIS_HEIGHT := 0.485 * 1.72
 const SLIDE_CYCLE_SECONDS := 11.1
@@ -117,9 +117,11 @@ var _saved_collision_disabled := false
 var _active_swing_seat: MeshInstance3D
 var _active_swing_chain_a: MeshInstance3D
 var _active_swing_chain_b: MeshInstance3D
+var _active_swing_x := -8.0
 var _active_seesaw_board: MeshInstance3D
 var _active_seesaw_seats: Array[MeshInstance3D] = []
 var _active_seesaw_handles: Array[MeshInstance3D] = []
+var _active_seesaw_side := 1.0
 var _saved_seesaw_board_rotation := Vector3.ZERO
 var _swing_angle := 0.0
 var _swing_angular_velocity := 0.0
@@ -245,9 +247,6 @@ func _build_ground_and_street() -> void:
 			if absf(segment_x) < 5.0 or absf(segment_x - CITY_CROSS_STREET_X) < 6.0:
 				continue
 			_add_box("CenterLine_%d_%02d" % [int(side), index], Vector3(segment_x, 0.033, STREET_CENTER_Z + side * 0.16), Vector3(6.0, 0.02, 0.09), _yellow_marking_material, false)
-
-	for offset in [-4.9, 4.9]:
-		_add_box("DrainGrate_%d" % int(offset), Vector3(9.0, 0.032, STREET_CENTER_Z + offset), Vector3(1.0, 0.018, 0.4), _metal_material, false)
 
 func _build_plaza_details() -> void:
 	var plaza_tiles := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 3.5, 0.92)
@@ -874,6 +873,9 @@ func _start_playground_activity(zone: Area3D) -> void:
 		return
 	_saved_player_position = _player.global_position
 	_saved_player_rotation = _player.rotation
+	var approach_local := _active_park.to_local(_saved_player_position)
+	_active_swing_x = -8.0 if absf(approach_local.x + 8.0) <= absf(approach_local.x + 6.0) else -6.0
+	_active_seesaw_side = -1.0 if approach_local.x < 0.0 else 1.0
 	var avatar := _player.get_node_or_null("AvatarVisuals") as Node3D
 	if avatar != null:
 		_saved_avatar_rotation = avatar.rotation
@@ -896,9 +898,9 @@ func _start_playground_activity(zone: Area3D) -> void:
 	_active_seesaw_seats.clear()
 	_active_seesaw_handles.clear()
 	if _active_activity == "swing":
-		_active_swing_seat = _active_park.get_node_or_null("SwingSeat_-8") as MeshInstance3D
-		_active_swing_chain_a = _active_park.get_node_or_null("SwingChain_-8_387") as MeshInstance3D
-		_active_swing_chain_b = _active_park.get_node_or_null("SwingChain_-8_392") as MeshInstance3D
+		_active_swing_seat = _active_park.get_node_or_null("SwingSeat_%d" % int(_active_swing_x)) as MeshInstance3D
+		_active_swing_chain_a = _active_park.get_node_or_null("SwingChain_%d_387" % int(_active_swing_x)) as MeshInstance3D
+		_active_swing_chain_b = _active_park.get_node_or_null("SwingChain_%d_392" % int(_active_swing_x)) as MeshInstance3D
 	elif _active_activity == "seesaw":
 		_active_seesaw_board = _active_park.get_node_or_null("SeesawBoard") as MeshInstance3D
 		if _active_seesaw_board != null:
@@ -918,12 +920,12 @@ func _start_playground_activity(zone: Area3D) -> void:
 func _stop_playground_activity() -> void:
 	if _active_park != null:
 		if _active_swing_seat != null:
-			_active_swing_seat.position = Vector3(-8.0, 1.17, 39.0)
+			_active_swing_seat.position = Vector3(_active_swing_x, 1.17, 39.0)
 			_active_swing_seat.rotation = Vector3.ZERO
 		if _active_swing_chain_a != null:
-			_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, 1.28, 38.78))
+			_set_beam_visual(_active_swing_chain_a, Vector3(_active_swing_x, 4.48, 38.78), Vector3(_active_swing_x, 1.28, 38.78))
 		if _active_swing_chain_b != null:
-			_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, 1.28, 39.22))
+			_set_beam_visual(_active_swing_chain_b, Vector3(_active_swing_x, 4.48, 39.22), Vector3(_active_swing_x, 1.28, 39.22))
 		if _active_seesaw_board != null:
 			_active_seesaw_board.rotation = _saved_seesaw_board_rotation
 		for side in [-1, 1]:
@@ -954,14 +956,23 @@ func _stop_playground_activity() -> void:
 	_active_swing_seat = null
 	_active_swing_chain_a = null
 	_active_swing_chain_b = null
+	_active_swing_x = -8.0
 	_active_seesaw_board = null
 	_active_seesaw_seats.clear()
 	_active_seesaw_handles.clear()
+	_active_seesaw_side = 1.0
 
 func _get_player_avatar_facing_yaw() -> float:
 	if _player != null and String(_player.get("_profile_gender")) == "Feminino":
 		return FEMALE_PLAYER_FACING_YAW
 	return PLAYER_FACING_YAW
+
+func _activity_facing_offset(direction: Vector3) -> float:
+	var horizontal := Vector2(direction.x, direction.z)
+	if horizontal.length_squared() < 0.0001:
+		return 0.0
+	var desired_world_yaw := atan2(horizontal.x, horizontal.y)
+	return wrapf(desired_world_yaw - _get_player_avatar_facing_yaw(), -PI, PI)
 
 func _move_activity_character(local_position: Vector3, facing_offset: float = 0.0, lean: float = 0.0) -> void:
 	if _active_park == null:
@@ -988,8 +999,7 @@ func _update_playground_activity(delta: float) -> void:
 				var saved_local := _active_park.to_local(_saved_player_position)
 				var approach_progress := smoothstep(0.0, SLIDE_APPROACH_END, phase)
 				var approach_direction := (stair_points[0] - saved_local).normalized()
-				var approach_yaw := atan2(-approach_direction.z, approach_direction.x)
-				_move_activity_character(saved_local.lerp(stair_points[0], approach_progress), approach_yaw - _get_player_avatar_facing_yaw())
+				_move_activity_character(saved_local.lerp(stair_points[0], approach_progress), _activity_facing_offset(approach_direction))
 			elif phase < SLIDE_CLIMB_END:
 				_activity_stage = "slide_climb"
 				var climb_progress := clampf((phase - SLIDE_APPROACH_END) / (SLIDE_CLIMB_END - SLIDE_APPROACH_END), 0.0, 1.0)
@@ -1025,9 +1035,8 @@ func _update_playground_activity(delta: float) -> void:
 				var saved_local := _active_park.to_local(_saved_player_position)
 				var exit_position := Vector3(6.0, 0.08, 44.5)
 				var return_direction := (saved_local - exit_position).normalized()
-				var return_yaw := atan2(-return_direction.z, return_direction.x)
 				pose_phase = return_progress
-				_move_activity_character(exit_position.lerp(saved_local, return_progress), return_yaw - _get_player_avatar_facing_yaw())
+				_move_activity_character(exit_position.lerp(saved_local, return_progress), _activity_facing_offset(return_direction))
 		"swing":
 			if _activity_elapsed < SWING_MOUNT_SECONDS:
 				_activity_stage = "swing_mount"
@@ -1045,20 +1054,20 @@ func _update_playground_activity(delta: float) -> void:
 			var swing_angle := _swing_angle
 			var seat_height := 4.48 - SWING_CHAIN_LENGTH * cos(swing_angle) - 0.11
 			var seat_depth := 39.0 + sin(swing_angle) * SWING_CHAIN_LENGTH
-			var seat_root := Vector3(-8.0, seat_height + 0.08 - PLAYER_SEATED_PELVIS_HEIGHT, seat_depth)
+			var seat_root := Vector3(_active_swing_x, seat_height + 0.08 - PLAYER_SEATED_PELVIS_HEIGHT, seat_depth)
 			if _activity_elapsed < SWING_MOUNT_SECONDS:
 				var swing_approach := _active_park.to_local(_saved_player_position)
 				var mount_progress := smoothstep(0.0, 1.0, pose_phase)
-				_move_activity_character(swing_approach.lerp(seat_root, mount_progress))
+				_move_activity_character(swing_approach.lerp(seat_root, mount_progress), _activity_facing_offset(seat_root - swing_approach))
 			else:
 				_move_activity_character(seat_root, 0.0, swing_angle * 0.32)
 			if _active_swing_seat != null:
-				_active_swing_seat.position = Vector3(-8.0, seat_height, seat_depth)
+				_active_swing_seat.position = Vector3(_active_swing_x, seat_height, seat_depth)
 				_active_swing_seat.rotation.x = swing_angle
 			if _active_swing_chain_a != null:
-				_set_beam_visual(_active_swing_chain_a, Vector3(-8.0, 4.48, 38.78), Vector3(-8.0, seat_height + 0.11, seat_depth - 0.22))
+				_set_beam_visual(_active_swing_chain_a, Vector3(_active_swing_x, 4.48, 38.78), Vector3(_active_swing_x, seat_height + 0.11, seat_depth - 0.22))
 			if _active_swing_chain_b != null:
-				_set_beam_visual(_active_swing_chain_b, Vector3(-8.0, 4.48, 39.22), Vector3(-8.0, seat_height + 0.11, seat_depth + 0.22))
+				_set_beam_visual(_active_swing_chain_b, Vector3(_active_swing_x, 4.48, 39.22), Vector3(_active_swing_x, seat_height + 0.11, seat_depth + 0.22))
 		"climber":
 			var climbing_phase := fposmod(_activity_elapsed, 5.4) / 5.4
 			var height_ratio := 1.0 - absf(climbing_phase * 2.0 - 1.0)
@@ -1079,8 +1088,9 @@ func _update_playground_activity(delta: float) -> void:
 				if side_index < _active_seesaw_handles.size():
 					_active_seesaw_handles[side_index].position = Vector3(end_x, end_y + 0.4, 33.8)
 					_active_seesaw_handles[side_index].rotation.z = tilt
-			var seated_surface_y := 0.94 + 2.0 * sin(tilt) + 0.20
-			_move_activity_character(Vector3(1.45 * cos(tilt), seated_surface_y - PLAYER_SEATED_PELVIS_HEIGHT, 33.8), 0.0, tilt)
+			var seated_surface_y := 0.94 + _active_seesaw_side * 2.0 * sin(tilt) + 0.20
+			var seesaw_direction := Vector3(-_active_seesaw_side, 0.0, 0.0)
+			_move_activity_character(Vector3(_active_seesaw_side * 1.45 * cos(tilt), seated_surface_y - PLAYER_SEATED_PELVIS_HEIGHT, 33.8), _activity_facing_offset(seesaw_direction), tilt)
 	if _player != null:
 		_player.call("set_activity_pose", _activity_stage, pose_phase)
 
@@ -1660,7 +1670,7 @@ func _add_manholes() -> void:
 		cylinder.radial_segments = 24
 		cover.mesh = cylinder
 		cover.material_override = manhole_material
-		cover.position = Vector3(x, 0.038, STREET_CENTER_Z + 1.0)
+		cover.position = Vector3(x, 0.038, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 1.1)
 		cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(cover)
 

@@ -9,7 +9,7 @@ const AVATAR_SCALE := AVATAR_HEIGHT / MALE_MODEL_HEIGHT
 const FEMALE_AVATAR_SCALE := AVATAR_HEIGHT / FEMALE_MODEL_HEIGHT
 const AVATAR_FACING_YAW := PI
 const FEMALE_AVATAR_FACING_YAW := PI
-const WALK_ANIMATION_BASE_SPEED := 2.2
+const WALK_ANIMATION_BASE_SPEED := 1.35
 
 @export var move_speed := 5.0
 @export var sprint_speed := 7.0
@@ -28,6 +28,8 @@ var _avatar_animation: AnimationPlayer
 var _avatar_idle_animation_name := ""
 var _avatar_walk_animation_name := ""
 var _avatar_skeleton: Skeleton3D
+var _avatar_visuals: Node3D
+var _avatar_rest_position := Vector3.ZERO
 var _avatar_model_gender := ""
 var _idle_bone_pose_rotations: Dictionary = {}
 var _movement_animation_phase := 0.0
@@ -76,6 +78,8 @@ func _physics_process(delta: float) -> void:
 	elif velocity.y < 0.0:
 		velocity.y = -0.1
 	move_and_slide()
+	if world_direction.length_squared() > 0.01:
+		_turn_avatar_toward_direction(world_direction, delta)
 	_update_avatar_animation(delta)
 
 	var turn_input := Input.get_action_strength("look_right") - Input.get_action_strength("look_left")
@@ -91,6 +95,8 @@ func set_interaction_locked(locked: bool) -> void:
 func set_activity_animation(active: bool) -> void:
 	if active:
 		_activity_pose_name = ""
+		if _avatar_visuals != null:
+			_avatar_visuals.position = _avatar_rest_position
 		if _avatar_animation != null:
 			_avatar_animation.stop()
 		if _avatar_skeleton != null:
@@ -170,8 +176,13 @@ func _resolve_activity_bone_name(bone_name: String) -> String:
 		"R_Upperarm": "RightArm_039" if _profile_gender == "Masculino" else "RightArm_017",
 		"L_Forearm": "LeftForeArm_014",
 		"R_Forearm": "RightForeArm_040" if _profile_gender == "Masculino" else "RightForeArm_018",
+		"L_Foot": "LeftFoot_065" if _profile_gender == "Masculino" else "LeftFoot_03",
+		"R_Foot": "RightFoot_070" if _profile_gender == "Masculino" else "RightFoot_07",
+		"L_Toe": "LeftToeBase_066" if _profile_gender == "Masculino" else "LeftToeBase_04",
+		"R_Toe": "RightToeBase_071" if _profile_gender == "Masculino" else "RightToeBase_08",
 		"Spine01": "Spine1_03" if _profile_gender == "Masculino" else "Spine01_010",
-		"Spine02": "Spine2_04" if _profile_gender == "Masculino" else "Spine02_09"
+		"Spine02": "Spine2_04" if _profile_gender == "Masculino" else "Spine02_09",
+		"Neck": "Neck_05" if _profile_gender == "Masculino" else "neck_020"
 	}
 	var alias: String = aliases.get(bone_name, "")
 	return alias if not alias.is_empty() and _avatar_skeleton.find_bone(alias) >= 0 else ""
@@ -328,6 +339,8 @@ func _replace_avatar_model(gender: String) -> void:
 	visuals.set_meta("forward_axis_local", Vector3.BACK)
 	visuals.set_meta("procedural_walk", not is_feminine)
 	add_child(visuals)
+	_avatar_visuals = visuals
+	_avatar_rest_position = visuals.position
 	_avatar_model_gender = gender
 	_avatar_skeleton = visuals.find_child("Skeleton3D", true, false) as Skeleton3D
 	if _avatar_skeleton != null:
@@ -374,17 +387,17 @@ func _update_avatar_animation(delta: float) -> void:
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	if flat_speed > 0.18:
 		var sprinting := Input.is_key_pressed(KEY_SHIFT) or Input.is_action_pressed("sprint")
-		var speed_ratio := clampf(flat_speed / move_speed, 0.75, 1.6)
-		if sprinting:
-			speed_ratio *= sprint_speed / move_speed
+		var speed_ratio := clampf(flat_speed / move_speed, 0.75, 1.55)
+		var cadence := lerpf(1.45, 1.95, clampf((speed_ratio - 0.75) / 0.8, 0.0, 1.0))
+		_movement_animation_phase = fposmod(_movement_animation_phase + delta * TAU * cadence, TAU)
 		if _avatar_animation != null and not _avatar_walk_animation_name.is_empty():
 			var animation_name := "jog" if sprinting and _avatar_animation.has_animation("jog") else _avatar_walk_animation_name
 			if _avatar_animation.current_animation != animation_name or not _avatar_animation.is_playing():
 				_avatar_animation.play(animation_name, 0.16)
 			_avatar_animation.speed_scale = WALK_ANIMATION_BASE_SPEED * speed_ratio
 		else:
-			_movement_animation_phase = fposmod(_movement_animation_phase + delta * TAU * (1.25 * speed_ratio), TAU)
 			_apply_procedural_walk_pose(_movement_animation_phase)
+		_update_avatar_body_motion(true, delta)
 	else:
 		if _avatar_animation != null and not _avatar_idle_animation_name.is_empty():
 			if _avatar_animation.current_animation != _avatar_idle_animation_name or not _avatar_animation.is_playing():
@@ -396,22 +409,53 @@ func _update_avatar_animation(delta: float) -> void:
 				if _avatar_skeleton != null:
 					_avatar_skeleton.reset_bone_poses()
 			_restore_idle_bone_pose()
+		_update_avatar_body_motion(false, delta)
+
+func _turn_avatar_toward_direction(direction: Vector3, delta: float) -> void:
+	if _avatar_visuals == null:
+		return
+	var horizontal := Vector2(direction.x, direction.z)
+	if horizontal.length_squared() < 0.0001:
+		return
+	var target_world_yaw := atan2(horizontal.x, horizontal.y)
+	var target_local_yaw := target_world_yaw - global_rotation.y
+	var blend := 1.0 - exp(-delta * 12.0)
+	_avatar_visuals.rotation.y = lerp_angle(_avatar_visuals.rotation.y, target_local_yaw, blend)
+
+func _update_avatar_body_motion(walking: bool, delta: float) -> void:
+	if _avatar_visuals == null:
+		return
+	var target_position := _avatar_rest_position
+	if walking:
+		var phase := _movement_animation_phase
+		target_position.y += maxf(0.0, sin(phase * 2.0)) * 0.045
+		target_position.x += sin(phase) * 0.018
+	var blend := 1.0 - exp(-delta * 14.0)
+	_avatar_visuals.position = _avatar_visuals.position.lerp(target_position, blend)
 
 func _apply_procedural_walk_pose(cycle_phase: float) -> void:
 	if _avatar_skeleton == null:
 		return
 	_restore_idle_bone_pose()
 	var stride := sin(cycle_phase)
-	var recovery := maxf(0.0, sin(cycle_phase + PI * 0.5))
-	_set_activity_bone_rotation("L_Thigh", Vector3(25.0 * stride, 0.0, 0.0))
-	_set_activity_bone_rotation("R_Thigh", Vector3(-25.0 * stride, 0.0, 0.0))
-	_set_activity_bone_rotation("L_Calf", Vector3(27.0 * maxf(0.0, -stride), 0.0, 0.0))
-	_set_activity_bone_rotation("R_Calf", Vector3(27.0 * maxf(0.0, stride), 0.0, 0.0))
-	_set_activity_bone_rotation("L_Upperarm", Vector3(0.0, 0.0, -18.0 * stride))
-	_set_activity_bone_rotation("R_Upperarm", Vector3(0.0, 0.0, 18.0 * stride))
-	_set_activity_bone_rotation("L_Forearm", Vector3(-8.0 - 10.0 * recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("R_Forearm", Vector3(-8.0 - 10.0 * (1.0 - recovery), 0.0, 0.0))
-	_set_activity_bone_rotation("Spine01", Vector3(-1.8 * stride, 0.0, 0.0))
+	var opposite_stride := sin(cycle_phase + PI)
+	var left_recovery := maxf(0.0, sin(cycle_phase + PI * 0.5))
+	var right_recovery := maxf(0.0, sin(cycle_phase - PI * 0.5))
+	_set_activity_bone_rotation("L_Thigh", Vector3(22.0 * stride, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Thigh", Vector3(22.0 * opposite_stride, 0.0, 0.0))
+	_set_activity_bone_rotation("L_Calf", Vector3(30.0 * maxf(0.0, -stride), 0.0, 0.0))
+	_set_activity_bone_rotation("R_Calf", Vector3(30.0 * maxf(0.0, stride), 0.0, 0.0))
+	_set_activity_bone_rotation("L_Foot", Vector3(-11.0 * left_recovery, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Foot", Vector3(-11.0 * right_recovery, 0.0, 0.0))
+	_set_activity_bone_rotation("L_Toe", Vector3(5.0 * left_recovery, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Toe", Vector3(5.0 * right_recovery, 0.0, 0.0))
+	_set_activity_bone_rotation("L_Upperarm", Vector3(-13.0 * stride, 0.0, -3.0 * stride))
+	_set_activity_bone_rotation("R_Upperarm", Vector3(-13.0 * opposite_stride, 0.0, -3.0 * opposite_stride))
+	_set_activity_bone_rotation("L_Forearm", Vector3(-13.0 - 8.0 * left_recovery, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Forearm", Vector3(-13.0 - 8.0 * right_recovery, 0.0, 0.0))
+	_set_activity_bone_rotation("Spine01", Vector3(-2.0, 2.5 * stride, -1.2 * stride))
+	_set_activity_bone_rotation("Spine02", Vector3(0.0, -1.6 * stride, 0.0))
+	_set_activity_bone_rotation("Neck", Vector3(0.0, -1.2 * stride, 0.0))
 
 func _configure_input_map() -> void:
 	_add_key_action("move_forward", KEY_W)

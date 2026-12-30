@@ -159,6 +159,18 @@ func run_tests() -> void:
 	var street_lamps := lobby.find_children("PolyHavenStreetlight_*", "Node3D", false, false)
 	var bins := lobby.find_children("PolyHavenMetalTrashCan_*", "Node3D", false, false)
 	_check(street_lamps.size() >= 16 and bins.size() >= 8, "rua longa usa postes e lixeiras PBR 3D (%d postes, %d lixeiras)" % [street_lamps.size(), bins.size()])
+	var drain_grates := lobby.find_children("DrainGrate_*", "MeshInstance3D", true, false)
+	var street_manhole_covers := lobby.find_children("Manhole_*", "MeshInstance3D", true, false)
+	var metal_clear_of_asphalt := drain_grates.is_empty() and street_manhole_covers.size() == 3
+	for cover_node in street_manhole_covers:
+		var cover := cover_node as MeshInstance3D
+		var cover_bounds: AABB = cover.mesh.get_aabb() if cover.mesh != null else AABB()
+		var cover_depth := cover_bounds.size.z * cover.scale.z
+		var lane_min_z := -9.5
+		var lane_max_z := -0.5
+		if cover.global_position.z + cover_depth * 0.5 > lane_min_z and cover.global_position.z - cover_depth * 0.5 < lane_max_z:
+			metal_clear_of_asphalt = false
+	_check(metal_clear_of_asphalt, "nenhuma grelha ou tampa metálica cobre o asfalto da rua")
 	if player == null:
 		lobby.queue_free()
 		await process_frame
@@ -309,6 +321,7 @@ func run_tests() -> void:
 		_check(String(lobby.get("_active_activity")) == "slide" and context_button.text == "SAIR", "BRINCAR inicia o ciclo e troca o botão para SAIR")
 		_check((player.get_node("BodyCollision") as CollisionShape3D).disabled and bool(player.get("_interaction_locked")), "movimento e colisão do jogador são bloqueados durante a brincadeira")
 		var activity_skeleton := player.get_node("AvatarVisuals").find_child("Skeleton3D", true, false) as Skeleton3D
+		var activity_avatar := player.get_node("AvatarVisuals") as Node3D
 		var activity_gender := String(player.get("_profile_gender"))
 		var arm_bone_name := "LeftArm_013"
 		var arm_index := activity_skeleton.find_bone(arm_bone_name) if activity_skeleton != null else -1
@@ -316,6 +329,12 @@ func run_tests() -> void:
 		var thigh_bone_name := "LeftUpLeg_01" if activity_gender == "Feminino" else "LeftUpLeg_063"
 		var thigh_index := activity_skeleton.find_bone(thigh_bone_name) if activity_skeleton != null else -1
 		var neutral_thigh_rotation := activity_skeleton.get_bone_pose_rotation(thigh_index) if thigh_index >= 0 else Quaternion.IDENTITY
+		var active_park := lobby.get("_active_park") as Node3D
+		var local_start := active_park.to_local(activity_start) if active_park != null else Vector3.ZERO
+		var approach_target := active_park.to_global(Vector3(8.65, 0.08, 43.0)) if active_park != null else activity_start
+		var expected_approach := Vector3(approach_target.x - activity_start.x, 0.0, approach_target.z - activity_start.z).normalized()
+		var approach_facing := (activity_avatar.global_transform.basis * Vector3.BACK).normalized()
+		_check(expected_approach.length_squared() > 0.0 and approach_facing.dot(expected_approach) > 0.94, "avatar encara a escada enquanto se aproxima do escorregador")
 		for _frame in range(18):
 			await physics_frame
 		_check(player.global_position.distance_to(activity_start) > 0.12, "personagem sobe e desce no ciclo do escorregador")
@@ -324,15 +343,27 @@ func run_tests() -> void:
 		_check(String(player.get("_activity_pose_name")) == "slide_approach" and animation_player != null and animation_player.is_playing() and animation_player.current_animation == walk_animation_name, "aproximação do escorregador usa a caminhada importada do rig")
 		var activity_arm_rotation := activity_skeleton.get_bone_pose_rotation(arm_index) if arm_index >= 0 else Quaternion.IDENTITY
 		_check(arm_index >= 0 and absf(neutral_arm_rotation.dot(activity_arm_rotation)) < 0.999, "o rig corporal anima junto com o deslocamento no escorregador")
+		lobby.set("_activity_elapsed", 3.0)
+		lobby.call("_update_playground_activity", 0.0)
+		var climb_forward := (activity_avatar.global_transform.basis * Vector3.BACK).normalized()
+		_check(String(lobby.get("_activity_stage")) == "slide_climb" and climb_forward.dot(Vector3.FORWARD) > 0.94, "avatar sobe os degraus de frente, olhando para o topo")
 		lobby.set("_activity_elapsed", 7.2)
 		lobby.call("_update_playground_activity", 0.0)
 		_check(String(lobby.get("_activity_stage")) == "slide_sit", "ciclo inclui dez degraus menores, virada e transição sentada")
+		var seated_forward := (activity_avatar.global_transform.basis * Vector3.BACK).normalized()
+		_check(seated_forward.dot(Vector3.BACK) > 0.94, "depois de virar, o avatar senta de frente para o sentido da descida")
 		var seated_thigh_rotation := activity_skeleton.get_bone_pose_rotation(thigh_index) if thigh_index >= 0 else Quaternion.IDENTITY
 		_check(thigh_index >= 0 and absf(neutral_thigh_rotation.dot(seated_thigh_rotation)) < 0.98, "pose sentada flexiona o rig feminino, em vez de mover só a cápsula")
 		var seated_position := player.global_position
 		lobby.set("_activity_elapsed", 8.3)
 		lobby.call("_update_playground_activity", 0.0)
-		_check(String(lobby.get("_activity_stage")) == "slide_descent" and player.global_position.z > seated_position.z + 0.2, "depois de sentar, o personagem desliza de frente pela rampa")
+		var descent_forward := (activity_avatar.global_transform.basis * Vector3.BACK).normalized()
+		_check(String(lobby.get("_activity_stage")) == "slide_descent" and player.global_position.z > seated_position.z + 0.2 and descent_forward.dot(Vector3.BACK) > 0.94, "depois de sentar, o personagem desliza de frente pela rampa")
+		lobby.set("_activity_elapsed", 10.0)
+		lobby.call("_update_playground_activity", 0.0)
+		var return_forward := (activity_avatar.global_transform.basis * Vector3.BACK).normalized()
+		var return_direction := Vector3(local_start.x - 6.0, 0.0, local_start.z - 44.5).normalized()
+		_check(String(lobby.get("_activity_stage")) == "slide_return" and return_forward.dot(return_direction) > 0.94, "avatar vira para a saída ao retornar da área do escorregador")
 		context_button.pressed.emit()
 		await physics_frame
 		_check(String(lobby.get("_active_activity")).is_empty() and not (player.get_node("BodyCollision") as CollisionShape3D).disabled and not bool(player.get("_interaction_locked")), "SAIR restaura colisão e movimento do jogador")
@@ -345,7 +376,14 @@ func run_tests() -> void:
 			player.global_position = zone.global_position + Vector3(0.0, 0.08, 1.6)
 			lobby.call("_start_playground_activity", zone)
 			var position_before_cycle := player.global_position
+			var ride_avatar := player.get_node("AvatarVisuals") as Node3D
 			if activity_id == "swing":
+				var swing_park := lobby.get("_active_park") as Node3D
+				var swing_start_local := swing_park.to_local(position_before_cycle) if swing_park != null else Vector3.ZERO
+				var swing_seat_x := float(lobby.get("_active_swing_x"))
+				var swing_target_direction := Vector3(swing_seat_x - swing_start_local.x, 0.0, 39.0 - swing_start_local.z).normalized()
+				var swing_facing := (ride_avatar.global_transform.basis * Vector3.BACK).normalized()
+				_check(swing_facing.dot(swing_target_direction) > 0.90, "avatar olha para o assento escolhido ao montar o balanço")
 				await physics_frame
 				_check(player.global_position.distance_to(position_before_cycle) < 0.12, "montagem do balanço começa sem teletransportar o personagem")
 				for _frame in range(180):
@@ -355,11 +393,37 @@ func run_tests() -> void:
 					await physics_frame
 				var swing_angle_after := float(lobby.get("_swing_angle"))
 				_check(String(lobby.get("_activity_stage")) == "swing_pump" and absf(swing_angle_after - swing_angle_before) > 0.02, "balanço oscila como pêndulo e sincroniza a pose corporal")
+			elif activity_id == "seesaw":
+				var seesaw_side := float(lobby.get("_active_seesaw_side"))
+				var seesaw_facing := (ride_avatar.global_transform.basis * Vector3.BACK).normalized()
+				_check(seesaw_facing.dot(Vector3(-seesaw_side, 0.0, 0.0)) > 0.94, "avatar senta na gangorra olhando para o centro do brinquedo")
+				for _frame in range(12):
+					await physics_frame
 			else:
+				var climber_facing := (ride_avatar.global_transform.basis * Vector3.BACK).normalized()
+				_check(climber_facing.dot(Vector3.FORWARD) > 0.94, "avatar encara as barras do trepa-trepa enquanto sobe")
 				for _frame in range(12):
 					await physics_frame
 			_check(String(lobby.get("_active_activity")) == activity_id and player.global_position.distance_to(position_before_cycle) > 0.025, activity_id + " tem ciclo de animação contínuo")
-		lobby.call("_stop_playground_activity")
+			if activity_id == "swing":
+				lobby.call("_stop_playground_activity")
+				var swing_park := zone.get_parent() as Node3D
+				player.global_position = swing_park.to_global(Vector3(-6.0, 0.08, 40.6))
+				lobby.call("_start_playground_activity", zone)
+				var selected_swing_seat := lobby.get("_active_swing_seat") as MeshInstance3D
+				_check(is_equal_approx(float(lobby.get("_active_swing_x")), -6.0) and selected_swing_seat != null and selected_swing_seat.name == "SwingSeat_-6", "chegar pelo outro lado seleciona o segundo assento do balanço")
+			elif activity_id == "seesaw":
+				lobby.call("_stop_playground_activity")
+				var seesaw_park := zone.get_parent() as Node3D
+				for approach_side in [-1.0, 1.0]:
+					player.global_position = seesaw_park.to_global(Vector3(approach_side * 1.45, 0.08, 35.4))
+					lobby.call("_start_playground_activity", zone)
+					var selected_side := float(lobby.get("_active_seesaw_side"))
+					var seesaw_avatar := player.get_node("AvatarVisuals") as Node3D
+					var seesaw_avatar_forward := (seesaw_avatar.global_transform.basis * Vector3.BACK).normalized()
+					_check(is_equal_approx(selected_side, approach_side) and seesaw_avatar_forward.dot(Vector3(-approach_side, 0.0, 0.0)) > 0.94, "gangorra orienta o avatar para o centro em ambos os lados")
+					lobby.call("_stop_playground_activity")
+			lobby.call("_stop_playground_activity")
 		await physics_frame
 
 	print("LOBBY_SMOKE_RESULT failures=%d visible_restaurant_meshes=%d/%d" % [failures, visible_meshes, source_meshes.size()])

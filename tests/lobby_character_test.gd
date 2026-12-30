@@ -55,6 +55,10 @@ func run_tests() -> void:
 		await physics_frame
 	var male_walking_thigh: Quaternion = skeleton.get_bone_pose_rotation(left_thigh)
 	_check(float(player.get("_movement_animation_phase")) > 0.0 and not male_walking_thigh.is_equal_approx(male_idle_thigh), "joystick movimenta as pernas do avatar masculino em marcha alternada")
+	var male_walk_forward := (avatar.global_transform.basis * Vector3.BACK).normalized()
+	var male_velocity_forward := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
+	_check(male_walk_forward.dot(male_velocity_forward) > 0.94, "avatar masculino vira gradualmente para a direção real da caminhada")
+	_check(avatar.position.length() > 0.009, "caminhada masculina inclui balanço corporal suave além da rotação das pernas")
 	joystick.set("value", Vector2.ZERO)
 	for _frame in range(3):
 		await physics_frame
@@ -85,6 +89,10 @@ func run_tests() -> void:
 	for _frame in range(12):
 		await physics_frame
 	_check(animation_player.is_playing() and animation_player.current_animation == female_walk_name, "joystick toca a animação de caminhada incluída no GLB feminino")
+	_check(is_equal_approx(animation_player.speed_scale, 1.35), "caminhada feminina preserva o clipe importado em cadência mais natural")
+	var female_walk_forward := (avatar.global_transform.basis * Vector3.BACK).normalized()
+	var female_velocity_forward := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
+	_check(female_walk_forward.dot(female_velocity_forward) > 0.94 and avatar.position.length() > 0.009, "skin feminina também acompanha a direção e o balanço suave do movimento")
 	joystick.set("value", Vector2.ZERO)
 	for _frame in range(3):
 		await physics_frame
