@@ -62,6 +62,24 @@ func run_tests() -> void:
 	var basin_material := basin_wall.material_override as StandardMaterial3D if basin_wall != null else null
 	_check(fountain != null and fountain.get_node_or_null("BasinWater") is MeshInstance3D and fountain.find_children("OuterJet_*", "MeshInstance3D", true, false).size() == 8 and water_streams.size() == 8 and water_drops.size() == 48 and basin_material != null and basin_material.albedo_color.b > basin_material.albedo_color.r, "fonte fica azul e tem oito quedas de gotas animáveis sem tubos rígidos")
 	_check(lobby.get_node_or_null("AsphaltRoad") is MeshInstance3D and lobby.get_node_or_null("ExpandedPlazaPaving") is MeshInstance3D, "rua ampliada e praça expandida carregadas")
+	var expansion_road := lobby.get_node_or_null("CityExpansionRoad") as MeshInstance3D
+	var expansion_sidewalk_west := lobby.get_node_or_null("CityExpansionSidewalkWest") as MeshInstance3D
+	var expansion_sidewalk_east := lobby.get_node_or_null("CityExpansionSidewalkEast") as MeshInstance3D
+	var expansion_crosswalks := lobby.find_children("CityExpansionCrosswalk_*", "MeshInstance3D", true, false)
+	var ground_body := lobby.get_node_or_null("GroundCollisionBody") as StaticBody3D
+	var ground_shapes := ground_body.find_children("*", "CollisionShape3D", false, false) if ground_body != null else []
+	var ground_collision := ground_shapes[0] as CollisionShape3D if not ground_shapes.is_empty() else null
+	var ground_shape := ground_collision.shape as BoxShape3D if ground_collision != null else null
+	_check(expansion_road != null and expansion_sidewalk_west != null and expansion_sidewalk_east != null and expansion_crosswalks.size() == 11 and ground_shape != null and ground_shape.size.x >= 339.0, "bairro novo amplia o terreno e liga as calçadas por uma avenida com faixa de pedestres")
+	var expansion_building_names := ["ResidencialVista", "CentroEmpresarial", "ClinicaSantaAurora", "GaleriaAvenida"]
+	var expansion_buildings_valid := true
+	for building_name in expansion_building_names:
+		var city_building := lobby.get_node_or_null("NewCityDistrict/" + building_name) as Node3D
+		var structure_collision := city_building.get_node_or_null("StructureCollision") as StaticBody3D if city_building != null else null
+		var front_windows := city_building.find_children("FrontWindowGlass_*", "MeshInstance3D", true, false) if city_building != null else []
+		if city_building == null or structure_collision == null or structure_collision.find_children("*", "CollisionShape3D", false, false).size() < 6 or city_building.get_node_or_null("AutomaticDoor_-1") is not AnimatableBody3D or city_building.get_node_or_null("AutomaticDoor_1") is not AnimatableBody3D or city_building.get_node_or_null("BuildingSign") is not Label3D or front_windows.size() < 10:
+			expansion_buildings_valid = false
+	_check(expansion_buildings_valid, "quatro prédios novos têm fachadas/janelas, letreiros, portas automáticas e colisões estruturais")
 	_check(playground != null and playground.position.x < -10.0 and playground.get_node_or_null("PlaygroundSafetySurface") is MeshInstance3D and playground.get_node_or_null("SlideRamp") is MeshInstance3D and playground.get_node_or_null("SwingSeat_-8") is MeshInstance3D and playground.get_node_or_null("SeesawBoard") is MeshInstance3D, "parque amplo no lado esquerdo inclui balanços, escorregador e gangorra")
 	var interaction_zones: Array = lobby.get("_playground_interaction_areas")
 	_check(interaction_zones.size() == 4, "os quatro brinquedos têm zonas individuais de interação")
@@ -92,6 +110,8 @@ func run_tests() -> void:
 		var badge_plate := manager.find_child("NameBadgePlate", true, false) as MeshInstance3D if manager != null else null
 		if manager_avatar == null or source_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or badge == null or badge.text.is_empty() or manager.find_child("UniformJacket", true, false) != null or manager.find_child("FeminineBlouse", true, false) != null:
 			managers_have_proportional_models_and_badges = false
+		if source_model.ends_with("avatar_masculino_usuario.glb") and not _male_npc_arms_are_down(manager_avatar):
+			managers_have_proportional_models_and_badges = false
 		if badge_plate != null and badge_plate.material_override is StandardMaterial3D:
 			manager_badge_colors.append((badge_plate.material_override as StandardMaterial3D).albedo_color)
 	var distinct_badge_colors := {}
@@ -116,6 +136,8 @@ func run_tests() -> void:
 		if staff_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or staff_avatar.find_child("UniformJacket", true, false) != null or staff_avatar.find_child("WorkApron", true, false) != null or staff_avatar.find_child("FeminineBlouse", true, false) != null:
 			staff_models_valid = false
 		elif absf(staff_avatar.scale.y - (1.72 / 1.815 if staff_model.ends_with("avatar_masculino_usuario.glb") else 1.72 / 1.59)) > 0.01:
+			staff_models_valid = false
+		if staff_model.ends_with("avatar_masculino_usuario.glb") and not _male_npc_arms_are_down(staff_avatar):
 			staff_models_valid = false
 		staff_model_genders[staff_model] = true
 	_check(staff_badges_present and staff_are_nonblocking and staff_models_valid and staff_model_genders.size() == 2, "atendentes e cozinheiros usam os dois modelos proporcionais enviados, sem sobreposições, com crachás e sem bloquear circulação")
@@ -240,6 +262,11 @@ func run_tests() -> void:
 	_check(first_building_stop < 17.3, "prédio Building_01 bloqueia o jogador (x=%.2f)" % first_building_stop)
 	var second_building_stop := await _walk_east(player, Vector3(-58.0, 0.08, 55.5), 60)
 	_check(second_building_stop < -55.7, "prédio Building_02 bloqueia o jogador (x=%.2f)" % second_building_stop)
+	var city_entry_z := await _walk_north(player, Vector3(126.0, 0.08, -13.2), 165)
+	var residential_door_left := lobby.get_node("NewCityDistrict/ResidencialVista/AutomaticDoor_-1") as Node3D
+	var residential_door_right := lobby.get_node("NewCityDistrict/ResidencialVista/AutomaticDoor_1") as Node3D
+	_check(city_entry_z < -21.2, "jogador atravessa a avenida e entra no residencial pelo caminho acessível (z=%.2f)" % city_entry_z)
+	_check(absf(residential_door_left.rotation.y) > 0.4 or absf(residential_door_right.rotation.y) > 0.4, "portas automáticas do novo distrito abrem ao aproximar")
 
 	# Ao se aproximar da recepção recuada, a voz da Ana e as opções de diálogo aparecem.
 	player.global_position = receptionist.global_position + Vector3(0.0, 0.08, 0.0)
@@ -374,3 +401,19 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		failures += 1
 		print("FAIL: ", message)
+
+func _male_npc_arms_are_down(avatar: Node3D) -> bool:
+	if avatar == null:
+		return false
+	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		return false
+	for bones in [["LeftArm_013", "LeftForeArm_014"], ["RightArm_039", "RightForeArm_040"]]:
+		var shoulder := skeleton.find_bone(bones[0])
+		var elbow := skeleton.find_bone(bones[1])
+		if shoulder < 0 or elbow < 0:
+			return false
+		var arm_direction := (skeleton.get_bone_global_pose(elbow).origin - skeleton.get_bone_global_pose(shoulder).origin).normalized()
+		if arm_direction.y >= -0.15:
+			return false
+	return true

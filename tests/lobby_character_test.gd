@@ -36,6 +36,7 @@ func run_tests() -> void:
 	_check(avatar.scale.is_equal_approx(Vector3.ONE * (1.72 / 1.815)), "avatar masculino calibrado para cerca de 1,72 m, sem ficar gigante")
 	_check(animation_player == null and bool(avatar.get_meta("procedural_walk", false)) and String(player.get("_avatar_walk_animation_name")).is_empty(), "modelo masculino em T-pose recebe caminhada procedural em vez de ficar estático")
 	_check(avatar.get_meta("profile_gender", "") == "Masculino" and avatar.get_meta("model_resource", "") == "res://assets/modelos/avatar_masculino_usuario.glb" and (player.get_node("CharacterName") as Label3D).text == "Teste_Santa", "seleção masculina carrega o GLB enviado sem peças falsas sobrepostas")
+	_check(_male_arms_are_relaxed_down(skeleton), "os dois braços do jogador masculino ficam baixos e relaxados em repouso")
 
 	_check(camera.current and camera_arm.spring_length >= 4.0, "câmera acompanha o avatar em terceira pessoa")
 	_check(camera.global_position.distance_to(player.global_position) > 3.5, "câmera fica atrás do jogador")
@@ -58,6 +59,7 @@ func run_tests() -> void:
 	for _frame in range(3):
 		await physics_frame
 	_check(skeleton.get_bone_pose_rotation(left_thigh).is_equal_approx(male_idle_thigh), "parar o joystick devolve o avatar masculino à pose de repouso")
+	_check(_male_arms_are_relaxed_down(skeleton), "depois da caminhada, os dois braços masculinos voltam a ficar baixos")
 
 	player.call("set_character_profile", "Teste_Santa", "Feminino")
 	await physics_frame
@@ -108,3 +110,16 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		failures += 1
 		push_error("FAIL: " + message)
+
+func _male_arms_are_relaxed_down(skeleton: Skeleton3D) -> bool:
+	if skeleton == null:
+		return false
+	for bones in [["LeftArm_013", "LeftForeArm_014"], ["RightArm_039", "RightForeArm_040"]]:
+		var shoulder := skeleton.find_bone(bones[0])
+		var elbow := skeleton.find_bone(bones[1])
+		if shoulder < 0 or elbow < 0:
+			return false
+		var arm_direction := (skeleton.get_bone_global_pose(elbow).origin - skeleton.get_bone_global_pose(shoulder).origin).normalized()
+		if arm_direction.y >= -0.15:
+			return false
+	return true

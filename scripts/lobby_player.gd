@@ -364,7 +364,7 @@ func _set_male_rest_pose() -> void:
 		var bone_index := _avatar_skeleton.find_bone(bone_name)
 		if bone_index < 0:
 			continue
-		var sign := -1.0 if bone_name == "LeftArm_013" else 1.0
+		var sign := 1.0
 		var base_rotation := _avatar_skeleton.get_bone_pose_rotation(bone_index)
 		var relaxed_rotation := Quaternion(Vector3.RIGHT, deg_to_rad(70.0 * sign))
 		_avatar_skeleton.set_bone_pose_rotation(bone_index, base_rotation * relaxed_rotation)

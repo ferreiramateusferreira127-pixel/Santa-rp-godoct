@@ -33,8 +33,9 @@ const BRICK_WALL_ROUGH: Texture2D = preload("res://assets/texturas/brick_wall_07
 const CONCRETE_TILES_DIFF: Texture2D = preload("res://assets/texturas/concrete_tiles_diff_1k.jpg")
 const CONCRETE_TILES_NORMAL: Texture2D = preload("res://assets/texturas/concrete_tiles_nor_gl_1k.jpg")
 const CONCRETE_TILES_ROUGH: Texture2D = preload("res://assets/texturas/concrete_tiles_rough_1k.jpg")
-const WORLD_WIDTH := 180.0
+const WORLD_WIDTH := 340.0
 const WORLD_DEPTH := 150.0
+const CITY_CROSS_STREET_X := 102.0
 const BOUTIQUE_SCALE := 1.18
 const STOREFRONT_SCALE := 1.15
 const BACK_BUILDING_SCALE := 1.14
@@ -150,6 +151,7 @@ func _ready() -> void:
 	_build_hotel_reception()
 	_build_urban_furniture()
 	_build_jacarandas()
+	_build_city_expansion()
 	_build_hud()
 	_build_player()
 
@@ -238,9 +240,9 @@ func _build_ground_and_street() -> void:
 	for index in range(-5, 6):
 		_add_box("CrosswalkStripe_%02d" % index, Vector3(float(index) * 0.69, 0.035, STREET_CENTER_Z), Vector3(0.36, 0.025, STREET_WIDTH - 0.7), _white_marking_material, false)
 	for side in [-1.0, 1.0]:
-		for index in range(0, 15):
+		for index in range(0, int(WORLD_WIDTH / 12.0)):
 			var segment_x := -WORLD_WIDTH * 0.5 + 6.0 + float(index) * 12.0
-			if absf(segment_x) < 5.0:
+			if absf(segment_x) < 5.0 or absf(segment_x - CITY_CROSS_STREET_X) < 6.0:
 				continue
 			_add_box("CenterLine_%d_%02d" % [int(side), index], Vector3(segment_x, 0.033, STREET_CENTER_Z + side * 0.16), Vector3(6.0, 0.02, 0.09), _yellow_marking_material, false)
 
@@ -584,7 +586,7 @@ func _relax_male_npc_pose(avatar: Node3D) -> void:
 		var bone_index := skeleton.find_bone(bone_name)
 		if bone_index < 0:
 			continue
-		var direction := -1.0 if bone_name == "LeftArm_013" else 1.0
+		var direction := 1.0
 		skeleton.set_bone_pose_rotation(bone_index, skeleton.get_bone_pose_rotation(bone_index) * Quaternion(Vector3.RIGHT, deg_to_rad(70.0 * direction)))
 	skeleton.force_update_all_bone_transforms()
 
@@ -1698,6 +1700,211 @@ func _add_planter_tree(at: Vector3) -> void:
 		crown.rotation.y = angle
 		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tree.add_child(crown)
+
+func _build_city_expansion() -> void:
+	var district := Node3D.new()
+	district.name = "NewCityDistrict"
+	add_child(district)
+	_build_expansion_street()
+
+	var specs: Array[Dictionary] = [
+		{"name": "ResidencialVista", "title": "RESIDENCIAL VISTA", "subtitle": "MORADA SANTA AURORA", "position": Vector3(126.0, 0.0, -30.0), "yaw": 0.0, "size": Vector2(22.0, 18.0), "floors": 4, "wall": Color(0.76, 0.69, 0.56), "accent": Color(0.26, 0.39, 0.36)},
+		{"name": "CentroEmpresarial", "title": "CENTRO EMPRESARIAL", "subtitle": "TORRE DO VALE", "position": Vector3(153.0, 0.0, -30.0), "yaw": 0.0, "size": Vector2(22.0, 18.0), "floors": 5, "wall": Color(0.63, 0.70, 0.72), "accent": Color(0.22, 0.36, 0.43)},
+		{"name": "ClinicaSantaAurora", "title": "CLÍNICA SANTA AURORA", "subtitle": "SAÚDE E BEM-ESTAR", "position": Vector3(126.0, 0.0, 30.0), "yaw": PI, "size": Vector2(22.0, 18.0), "floors": 3, "wall": Color(0.82, 0.81, 0.72), "accent": Color(0.25, 0.48, 0.43)},
+		{"name": "GaleriaAvenida", "title": "GALERIA AVENIDA", "subtitle": "LOJAS E SERVIÇOS", "position": Vector3(153.0, 0.0, 30.0), "yaw": PI, "size": Vector2(22.0, 18.0), "floors": 3, "wall": Color(0.72, 0.63, 0.52), "accent": Color(0.48, 0.30, 0.23)},
+	]
+	for spec in specs:
+		_build_expansion_building(district, spec)
+	_build_expansion_landscaping(district)
+	print("City expansion: four new accessible buildings, a connected cross street, sidewalks and collision boundaries")
+
+func _build_expansion_street() -> void:
+	var half_depth := WORLD_DEPTH * 0.5 - 6.0
+	_add_plane("CityExpansionRoad", Vector3(CITY_CROSS_STREET_X, 0.016, STREET_CENTER_Z), Vector2(STREET_WIDTH, half_depth * 2.0), _asphalt_material)
+	_add_plane("CityExpansionSidewalkWest", Vector3(CITY_CROSS_STREET_X - 6.0, 0.024, STREET_CENTER_Z), Vector2(2.8, half_depth * 2.0), _concrete_material)
+	_add_plane("CityExpansionSidewalkEast", Vector3(CITY_CROSS_STREET_X + 6.0, 0.024, STREET_CENTER_Z), Vector2(2.8, half_depth * 2.0), _concrete_material)
+	_add_box("CityExpansionCurbWest", Vector3(CITY_CROSS_STREET_X - 4.65, 0.12, STREET_CENTER_Z), Vector3(0.24, 0.24, half_depth * 2.0), _curb_material, false)
+	_add_box("CityExpansionCurbEast", Vector3(CITY_CROSS_STREET_X + 4.65, 0.12, STREET_CENTER_Z), Vector3(0.24, 0.24, half_depth * 2.0), _curb_material, false)
+	for index in range(-5, 6):
+		_add_box("CityExpansionCrosswalk_%02d" % index, Vector3(CITY_CROSS_STREET_X, 0.036, STREET_CENTER_Z + float(index) * 0.69), Vector3(STREET_WIDTH - 0.7, 0.024, 0.36), _white_marking_material, false)
+	for index in range(0, 10):
+		var segment_z := -half_depth + 5.0 + float(index) * 13.0
+		if absf(segment_z - STREET_CENTER_Z) < 8.0:
+			continue
+		_add_box("CityExpansionCenterLine_%02d" % index, Vector3(CITY_CROSS_STREET_X, 0.034, segment_z), Vector3(0.09, 0.02, 6.0), _yellow_marking_material, false)
+
+	var path_material := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 2.0, 0.92)
+	path_material.roughness_texture = CONCRETE_TILES_ROUGH
+	path_material.albedo_color = Color(0.86, 0.86, 0.80)
+	for center_x in [126.0, 153.0]:
+		_add_plane("NorthBlockPromenade_%d" % int(center_x), Vector3(center_x, 0.03, -15.7), Vector2(24.0, 3.8), path_material)
+		_add_plane("SouthBlockPromenade_%d" % int(center_x), Vector3(center_x, 0.03, 15.7), Vector2(24.0, 3.8), path_material)
+		_add_plane("NorthBuildingAccess_%d" % int(center_x), Vector3(center_x, 0.035, -19.0), Vector2(2.8, 4.0), path_material)
+		_add_plane("SouthBuildingAccess_%d" % int(center_x), Vector3(center_x, 0.035, 19.0), Vector2(2.8, 4.0), path_material)
+
+func _build_expansion_building(parent: Node3D, spec: Dictionary) -> void:
+	var building := Node3D.new()
+	building.name = String(spec["name"])
+	building.position = spec["position"]
+	building.rotation.y = float(spec["yaw"])
+	building.set_meta("building_title", String(spec["title"]))
+	building.set_meta("building_floors", int(spec["floors"]))
+	parent.add_child(building)
+
+	var dimensions: Vector2 = spec["size"]
+	var width := dimensions.x
+	var depth := dimensions.y
+	var floors := int(spec["floors"])
+	var ground_height := 3.45
+	var upper_height := 3.1
+	var total_height := ground_height + float(floors - 1) * upper_height + 0.8
+	var door_width := 2.6
+	var door_height := 2.45
+	var wall_color: Color = spec["wall"]
+	var accent_color: Color = spec["accent"]
+	var plaster := _textured_material(PAINTED_PLASTER_DIFF, PAINTED_PLASTER_NORMAL, 1.25, 0.93)
+	plaster.roughness_texture = PAINTED_PLASTER_ROUGH
+	plaster.albedo_color = wall_color
+	var masonry := _textured_material(BRICK_WALL_DIFF, BRICK_WALL_NORMAL, 1.1, 0.95)
+	masonry.roughness_texture = BRICK_WALL_ROUGH
+	masonry.albedo_color = wall_color.lightened(0.04)
+	var accent := _solid_material(accent_color, 0.82)
+	var trim := _solid_material(Color(0.84, 0.80, 0.69), 0.71)
+	var window_frame := _solid_material(accent_color.darkened(0.38), 0.72)
+	var window_glass := _solid_material(Color(0.32, 0.52, 0.57), 0.22)
+	var door_glass := _solid_material(Color(0.32, 0.61, 0.64, 0.46), 0.2)
+	door_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var collision := StaticBody3D.new()
+	collision.name = "StructureCollision"
+	building.add_child(collision)
+	_city_add_collision_box(collision, "GroundBack", Vector3(0.0, ground_height * 0.5, -depth * 0.5), Vector3(width, ground_height, 0.46))
+	_city_add_collision_box(collision, "GroundLeft", Vector3(-width * 0.5, ground_height * 0.5, 0.0), Vector3(0.46, ground_height, depth))
+	_city_add_collision_box(collision, "GroundRight", Vector3(width * 0.5, ground_height * 0.5, 0.0), Vector3(0.46, ground_height, depth))
+	var wing_width := (width - door_width) * 0.5
+	for side in [-1.0, 1.0]:
+		var panel_x: float = float(side) * (door_width * 0.5 + wing_width * 0.5)
+		_city_add_collision_box(collision, "GroundFacade_%d" % int(side), Vector3(panel_x, ground_height * 0.5, depth * 0.5), Vector3(wing_width, ground_height, 0.46))
+	_city_add_collision_box(collision, "EntranceHeader", Vector3(0.0, door_height + (ground_height - door_height) * 0.5, depth * 0.5), Vector3(door_width, ground_height - door_height, 0.46))
+	if total_height > ground_height:
+		var upper_height_total := total_height - ground_height
+		var upper_center_y := ground_height + upper_height_total * 0.5
+		_city_add_collision_box(collision, "UpperBuildingMass", Vector3(0.0, upper_center_y, 0.0), Vector3(width, upper_height_total, depth))
+		_add_box_to(building, "UpperBuildingFacade", Vector3(0.0, upper_center_y, 0.0), Vector3(width, upper_height_total, depth), plaster, true)
+
+	_add_box_to(building, "GroundBackWall", Vector3(0.0, ground_height * 0.5, -depth * 0.5), Vector3(width, ground_height, 0.46), plaster, true)
+	_add_box_to(building, "GroundLeftWall", Vector3(-width * 0.5, ground_height * 0.5, 0.0), Vector3(0.46, ground_height, depth), plaster, true)
+	_add_box_to(building, "GroundRightWall", Vector3(width * 0.5, ground_height * 0.5, 0.0), Vector3(0.46, ground_height, depth), plaster, true)
+	for side in [-1.0, 1.0]:
+		var panel_x: float = float(side) * (door_width * 0.5 + wing_width * 0.5)
+		_add_box_to(building, "GroundFacade_%d" % int(side), Vector3(panel_x, ground_height * 0.5, depth * 0.5), Vector3(wing_width, ground_height, 0.46), plaster, true)
+		var ground_window_x: float = float(side) * (door_width * 0.5 + wing_width * 0.53)
+		_add_box_to(building, "GroundWindowFrame_%d" % int(side), Vector3(ground_window_x, 1.55, depth * 0.5 + 0.20), Vector3(5.45, 2.22, 0.16), window_frame, true)
+		_add_box_to(building, "GroundWindowGlass_%d" % int(side), Vector3(ground_window_x, 1.55, depth * 0.5 + 0.31), Vector3(5.12, 1.91, 0.06), window_glass, false)
+		_add_box_to(building, "GroundWindowMullion_%d" % int(side), Vector3(ground_window_x, 1.55, depth * 0.5 + 0.35), Vector3(0.075, 1.9, 0.04), trim, false)
+		_add_box_to(building, "FacadeStonePlinth_%d" % int(side), Vector3(panel_x, 0.25, depth * 0.5 + 0.25), Vector3(wing_width, 0.5, 0.12), masonry, false)
+	_add_box_to(building, "EntranceHeader", Vector3(0.0, door_height + (ground_height - door_height) * 0.5, depth * 0.5), Vector3(door_width, ground_height - door_height, 0.46), plaster, true)
+	_add_box_to(building, "LobbyFloor", Vector3(0.0, 0.10, 0.0), Vector3(width - 0.8, 0.2, depth - 0.8), trim, false)
+	_add_box_to(building, "UpperFloorBands", Vector3(0.0, ground_height + 0.04, 0.0), Vector3(width + 0.28, 0.16, depth + 0.28), accent, true)
+	_add_box_to(building, "RoofParapet", Vector3(0.0, total_height - 0.18, 0.0), Vector3(width + 0.55, 0.36, depth + 0.55), accent, true)
+	_add_box_to(building, "RoofCrown", Vector3(0.0, total_height + 0.1, 0.0), Vector3(width - 0.8, 0.18, depth - 0.8), trim, true)
+	_add_box_to(building, "EntranceHeaderTrim", Vector3(0.0, ground_height - 0.20, depth * 0.5 + 0.25), Vector3(door_width + 0.72, 0.24, 0.28), accent, true)
+	for side in [-1.0, 1.0]:
+		_add_box_to(building, "EntranceColumn_%d" % int(side), Vector3(side * (door_width * 0.5 + 0.20), 1.48, depth * 0.5 + 0.26), Vector3(0.26, 2.96, 0.32), trim, true)
+
+	for floor_index in range(1, floors):
+		var floor_y := ground_height + float(floor_index - 1) * upper_height + upper_height * 0.53
+		for window_index in range(5):
+			var window_x := -width * 0.39 + float(window_index) * width * 0.195
+			_add_box_to(building, "FrontWindowFrame_%d_%d" % [floor_index, window_index], Vector3(window_x, floor_y, depth * 0.5 + 0.10), Vector3(2.18, 1.86, 0.16), window_frame, true)
+			_add_box_to(building, "FrontWindowGlass_%d_%d" % [floor_index, window_index], Vector3(window_x, floor_y, depth * 0.5 + 0.20), Vector3(1.88, 1.56, 0.06), window_glass, false)
+			_add_box_to(building, "FrontWindowMullion_%d_%d" % [floor_index, window_index], Vector3(window_x, floor_y, depth * 0.5 + 0.24), Vector3(0.07, 1.55, 0.04), trim, false)
+			if building.name == "ResidencialVista" and window_index in [1, 3]:
+				var balcony_y := floor_y - 1.0
+				_add_box_to(building, "BalconySlab_%d_%d" % [floor_index, window_index], Vector3(window_x, balcony_y, depth * 0.5 + 0.66), Vector3(2.9, 0.14, 1.25), accent, true)
+				_add_box_to(building, "BalconyRail_%d_%d" % [floor_index, window_index], Vector3(window_x, balcony_y + 0.48, depth * 0.5 + 1.20), Vector3(2.85, 0.075, 0.075), trim, false)
+				for post_side in [-1.0, 1.0]:
+					_add_box_to(building, "BalconyPost_%d_%d_%d" % [floor_index, window_index, int(post_side)], Vector3(window_x + float(post_side) * 1.37, balcony_y + 0.29, depth * 0.5 + 1.20), Vector3(0.075, 0.54, 0.075), trim, false)
+		for side in [-1.0, 1.0]:
+			for window_index in range(3):
+				var window_z := -depth * 0.31 + float(window_index) * depth * 0.31
+				_add_box_to(building, "SideWindowFrame_%d_%d_%d" % [floor_index, int(side), window_index], Vector3(side * (width * 0.5 + 0.10), floor_y, window_z), Vector3(0.16, 1.8, 1.75), window_frame, true)
+				_add_box_to(building, "SideWindowGlass_%d_%d_%d" % [floor_index, int(side), window_index], Vector3(side * (width * 0.5 + 0.20), floor_y, window_z), Vector3(0.06, 1.5, 1.45), window_glass, false)
+
+	for side in [-1.0, 1.0]:
+		var hinge := AnimatableBody3D.new()
+		hinge.name = "AutomaticDoor_%d" % int(side)
+		hinge.position = Vector3(side * door_width * 0.5, 0.0, depth * 0.5 + 0.24)
+		hinge.set_meta("open_angle", -side * 1.4)
+		building.add_child(hinge)
+		_swing_door_pivots.append(hinge)
+		var leaf_center_x: float = -float(side) * door_width * 0.25
+		_add_box_to(hinge, "DoorGlass", Vector3(leaf_center_x, door_height * 0.5, 0.0), Vector3(door_width * 0.5, door_height, 0.11), door_glass, false)
+		_city_add_collision_box(hinge, "DoorCollision", Vector3(leaf_center_x, door_height * 0.5, 0.0), Vector3(door_width * 0.5, door_height, 0.12))
+		_add_box_to(hinge, "DoorVerticalFrame", Vector3(leaf_center_x, door_height * 0.5, -0.04), Vector3(0.075, door_height, 0.14), trim, false)
+		_add_box_to(hinge, "DoorHandle", Vector3(-side * 0.12, 1.16, 0.11), Vector3(0.045, 0.28, 0.055), accent, false)
+
+	_add_box_to(building, "BuildingSignPanel", Vector3(0.0, ground_height + 0.38, depth * 0.5 + 0.16), Vector3(width * 0.72, 0.92, 0.22), accent, true)
+	var sign_text := Label3D.new()
+	sign_text.name = "BuildingSign"
+	sign_text.text = String(spec["title"])
+	sign_text.font_size = 44
+	sign_text.pixel_size = 0.0075
+	sign_text.position = Vector3(0.0, ground_height + 0.54, depth * 0.5 + 0.29)
+	sign_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sign_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sign_text.modulate = Color(0.98, 0.94, 0.83)
+	sign_text.outline_size = 5
+	sign_text.outline_modulate = Color(0.04, 0.07, 0.07)
+	building.add_child(sign_text)
+	var subtitle := Label3D.new()
+	subtitle.name = "BuildingSubtitle"
+	subtitle.text = String(spec["subtitle"])
+	subtitle.font_size = 23
+	subtitle.pixel_size = 0.0055
+	subtitle.position = Vector3(0.0, ground_height + 0.22, depth * 0.5 + 0.30)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.modulate = Color(0.92, 0.91, 0.81)
+	subtitle.outline_size = 4
+	subtitle.outline_modulate = Color(0.04, 0.07, 0.07)
+	building.add_child(subtitle)
+
+	var lobby_light := OmniLight3D.new()
+	lobby_light.name = "EntranceLight"
+	lobby_light.position = Vector3(0.0, 2.85, depth * 0.5 - 0.65)
+	lobby_light.light_color = Color(1.0, 0.78, 0.48)
+	lobby_light.light_energy = 0.42
+	lobby_light.omni_range = 7.0
+	building.add_child(lobby_light)
+	var lobby_desk_material := _solid_material(accent_color.darkened(0.18), 0.71)
+	_add_box_to(building, "LobbyDesk", Vector3(0.0, 0.58, depth * 0.5 - 3.8), Vector3(3.8, 1.16, 0.75), lobby_desk_material, true)
+
+func _city_add_collision_box(parent: Node3D, node_name: String, at: Vector3, dimensions: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	shape.name = node_name
+	var box := BoxShape3D.new()
+	box.size = dimensions
+	shape.shape = box
+	shape.position = at
+	parent.add_child(shape)
+
+func _build_expansion_landscaping(parent: Node3D) -> void:
+	var planter_mat := _solid_material(Color(0.29, 0.34, 0.32), 0.9)
+	var foliage_mat := _solid_material(Color(0.16, 0.34, 0.22), 0.88)
+	for index in range(3):
+		var x := 112.0 + float(index) * 27.5
+		for side in [-1.0, 1.0]:
+			var z: float = float(side) * 15.7
+			var planter := Node3D.new()
+			planter.name = "DistrictPlanter_%02d_%d" % [index, int(side)]
+			planter.position = Vector3(x, 0.0, z)
+			parent.add_child(planter)
+			_add_box_to(planter, "RaisedPlanter", Vector3(0.0, 0.34, 0.0), Vector3(1.8, 0.68, 1.65), planter_mat, true)
+			_add_box_to(planter, "PlanterSoil", Vector3(0.0, 0.70, 0.0), Vector3(1.5, 0.08, 1.35), _soil_material, false)
+			_city_add_collision_box(planter, "PlanterCollision", Vector3(0.0, 0.5, 0.0), Vector3(2.0, 1.0, 1.8))
+			_add_cylinder(planter, "YoungStreetTreeTrunk", Vector3(0.0, 1.8, 0.0), 0.10, 0.14, 2.2, 12, _bark_material)
+			_add_sphere(planter, "YoungStreetTreeCrown", Vector3(0.0, 3.05, 0.0), 1.05, foliage_mat)
 
 func _build_player() -> void:
 	_player = CharacterBody3D.new()
