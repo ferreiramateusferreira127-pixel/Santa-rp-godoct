@@ -282,7 +282,7 @@ func _build_plaza_details() -> void:
 	plaza_tiles.albedo_color = Color(0.74, 0.76, 0.73)
 	_add_plane("ExpandedPlazaPaving", Vector3(0.0, 0.006, 25.0), Vector2(60.0, 50.0), plaza_tiles)
 	_build_fountain(Vector3(0.0, 0.0, 24.0))
-	# A área do antigo parque fica livre para os painéis de ranking por servidor.
+	_build_plaza_ranking_boards()
 	# A tactile strip guides pedestrians from the plaza toward the crossing.
 	var tactile_material := _solid_material(Color(0.67, 0.49, 0.25), 0.92)
 	for index in range(0, 6):
@@ -300,6 +300,63 @@ func _build_plaza_details() -> void:
 	for x in [-4.5, 4.5]:
 		_add_box("CrosswalkBollard_%d" % int(x), Vector3(x, 0.52, 1.6), Vector3(0.22, 1.04, 0.22), _metal_material, true, true)
 		_add_box("BollardReflector_%d" % int(x), Vector3(x, 0.75, 1.6), Vector3(0.225, 0.16, 0.225), _yellow_marking_material, false)
+
+func _build_plaza_ranking_boards() -> void:
+	var frame := _solid_material(Color(0.12, 0.17, 0.18), 0.48)
+	var trim := _solid_material(Color(0.60, 0.43, 0.20), 0.62)
+	var screen := _solid_material(Color(0.025, 0.055, 0.065), 0.34)
+	_build_plaza_ranking_board("RankingMoneyBoard", "RANKING • DINHEIRO", -8.0, Color(1.0, 0.77, 0.35), frame, trim, screen)
+	_build_plaza_ranking_board("RankingLevelBoard", "RANKING • NÍVEL", 8.0, Color(0.48, 0.83, 0.92), frame, trim, screen)
+
+func _build_plaza_ranking_board(node_name: String, heading: String, center_x: float, accent: Color, frame: Material, trim: Material, screen: Material) -> void:
+	var board := Node3D.new()
+	board.name = node_name
+	board.position = Vector3(center_x, 0.0, 41.5)
+	board.rotation.y = PI
+	board.set_meta("ranking_kind", "dinheiro" if node_name == "RankingMoneyBoard" else "nivel")
+	board.set_meta("live_data", false)
+	add_child(board)
+
+	_add_box_to(board, "SupportPostLeft", Vector3(-3.18, 1.92, -0.04), Vector3(0.28, 3.84, 0.38), frame, true)
+	_add_box_to(board, "SupportPostRight", Vector3(3.18, 1.92, -0.04), Vector3(0.28, 3.84, 0.38), frame, true)
+	_add_box_to(board, "BoardFrame", Vector3(0.0, 2.60, 0.0), Vector3(7.65, 3.75, 0.34), trim, true)
+	_add_box_to(board, "DisplayScreen", Vector3(0.0, 2.60, 0.19), Vector3(7.27, 3.39, 0.08), screen, false)
+	_add_box_to(board, "TopCap", Vector3(0.0, 4.57, -0.02), Vector3(7.90, 0.20, 0.54), frame, true)
+	_add_box_to(board, "BaseFoot", Vector3(0.0, 0.12, -0.02), Vector3(7.90, 0.24, 0.68), frame, true)
+	_add_ranking_collider(board, "DisplayCollision", Vector3(0.0, 2.60, 0.0), Vector3(7.65, 3.75, 0.38))
+	_add_ranking_collider(board, "LeftPostCollision", Vector3(-3.18, 1.92, -0.04), Vector3(0.30, 3.84, 0.42))
+	_add_ranking_collider(board, "RightPostCollision", Vector3(3.18, 1.92, -0.04), Vector3(0.30, 3.84, 0.42))
+
+	_add_plaza_ranking_label(board, "RankingHeading", heading, Vector3(0.0, 3.70, 0.255), 34, accent, 0.010)
+	_add_plaza_ranking_label(board, "ServerStatus", "SERVIDOR INDISPONÍVEL", Vector3(0.0, 2.50, 0.255), 25, Color(1.0, 0.39, 0.30), 0.010)
+	_add_plaza_ranking_label(board, "RankingHint", "Conecte-se a uma sala para carregar o ranking", Vector3(0.0, 1.55, 0.255), 15, Color(0.79, 0.85, 0.84), 0.009)
+	_add_plaza_ranking_label(board, "NoFakeDataNotice", "SEM DADOS ONLINE", Vector3(0.0, 1.05, 0.255), 13, Color(0.51, 0.62, 0.63), 0.009)
+
+func _add_plaza_ranking_label(parent: Node3D, node_name: String, label_text: String, at: Vector3, font_size: int, color: Color, pixel_size: float) -> void:
+	var label := Label3D.new()
+	label.name = node_name
+	label.text = label_text
+	label.font_size = font_size
+	label.pixel_size = pixel_size
+	label.position = at
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.modulate = color
+	label.outline_size = 5
+	label.outline_modulate = Color(0.015, 0.035, 0.04)
+	parent.add_child(label)
+
+func _add_ranking_collider(parent: Node3D, node_name: String, at: Vector3, dimensions: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = at
+	var shape_node := CollisionShape3D.new()
+	shape_node.name = "CollisionShape"
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	shape_node.shape = shape
+	body.add_child(shape_node)
+	parent.add_child(body)
 
 func _build_fountain(at: Vector3) -> void:
 	var fountain := Node3D.new()

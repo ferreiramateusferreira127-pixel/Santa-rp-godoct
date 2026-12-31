@@ -27,6 +27,8 @@ func run_tests() -> void:
 	var workshop := lobby.get_node_or_null("OficinaSantaAurora") as Node3D
 	var fountain := lobby.get_node_or_null("PracaCentralFountain") as Node3D
 	var playground := lobby.get_node_or_null("SantaAuroraPlayground") as Node3D
+	var money_board := lobby.get_node_or_null("RankingMoneyBoard") as Node3D
+	var level_board := lobby.get_node_or_null("RankingLevelBoard") as Node3D
 	var hotel := lobby.get_node_or_null("HotelSantaAurora") as Node3D
 	var receptionist := lobby.get_node_or_null("HotelSantaAurora/HotelReceptionist") as Area3D
 	_check(selection != null and selection.visible and not joystick.visible and bool(player.get("_interaction_locked")), "tela inicial aparece e mantém o jogador bloqueado até escolher")
@@ -107,6 +109,16 @@ func run_tests() -> void:
 	_check(expansion_buildings_valid, "quatro prédios novos têm fachadas/janelas, letreiros, portas automáticas e colisões estruturais")
 	var interaction_zones: Array = lobby.get("_playground_interaction_areas")
 	_check(playground == null and interaction_zones.is_empty(), "parque e zonas de brincar removidos da praça, sem falsa interação ativa")
+	var money_status := money_board.get_node_or_null("ServerStatus") as Label3D if money_board != null else null
+	var level_status := level_board.get_node_or_null("ServerStatus") as Label3D if level_board != null else null
+	var money_heading := money_board.get_node_or_null("RankingHeading") as Label3D if money_board != null else null
+	var level_heading := level_board.get_node_or_null("RankingHeading") as Label3D if level_board != null else null
+	var money_notice := money_board.get_node_or_null("NoFakeDataNotice") as Label3D if money_board != null else null
+	var level_notice := level_board.get_node_or_null("NoFakeDataNotice") as Label3D if level_board != null else null
+	var boards_have_no_fake_data := money_board != null and level_board != null and not bool(money_board.get_meta("live_data", true)) and not bool(level_board.get_meta("live_data", true)) and money_notice != null and level_notice != null and money_notice.text == "SEM DADOS ONLINE" and level_notice.text == "SEM DADOS ONLINE"
+	_check(money_board != null and level_board != null and money_board.get_node_or_null("DisplayScreen") is MeshInstance3D and level_board.get_node_or_null("DisplayScreen") is MeshInstance3D and money_board.get_node_or_null("DisplayCollision") is StaticBody3D and level_board.get_node_or_null("DisplayCollision") is StaticBody3D, "praça tem dois quadros de ranking físicos com telas e colisão")
+	_check(money_heading != null and money_heading.text == "RANKING • DINHEIRO" and level_heading != null and level_heading.text == "RANKING • NÍVEL", "quadros mostram rankings separados de dinheiro e nível")
+	_check(money_status != null and money_status.text == "SERVIDOR INDISPONÍVEL" and level_status != null and level_status.text == "SERVIDOR INDISPONÍVEL" and boards_have_no_fake_data, "quadros indicam servidor indisponível e não inventam dados online")
 	_check(hotel != null and hotel.get_node_or_null("HotelReceptionStructureCollision") is StaticBody3D and receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar") != null, "hotel tem recepção construída e NPC humano")
 	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
 	_check(hotel_voice != null and hotel_voice.stream != null and hotel_voice.max_distance >= 18.0 and receptionist.get_node_or_null("ReceptionistGreetingSubtitle") is Label3D, "NPC tem voz 3D audível e legenda sincronizada")
