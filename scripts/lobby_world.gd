@@ -56,6 +56,10 @@ const STREET_CENTER_Z := -5.0
 const STREET_WIDTH := 9.0
 const NORTH_SIDEWALK_Z := -11.0
 const NORTH_SIDEWALK_DEPTH := 3.0
+const SOUTH_SIDEWALK_DEPTH := 2.5
+const ROAD_CURB_DEPTH := 0.28
+const CROSS_STREET_SIDEWALK_OFFSET := 6.25
+const CROSS_STREET_SIDEWALK_WIDTH := 2.8
 
 # Fachadas ficam rente à calçada norte; interiores ficam ao norte da fachada.
 const RESTAURANT_ORIGIN := Vector3(-21.0, 0.0, -38.44)
@@ -63,7 +67,7 @@ const STORE_ORIGIN := Vector3(21.0, 0.0, -20.0)
 const STORE_WORLD_BOUNDS := AABB(Vector3(7.0, -1.0, -29.0), Vector3(28.0, 18.0, 20.0))
 const STORE_ENTRY_CLEARANCE := AABB(Vector3(17.8, -2.0, -22.0), Vector3(6.4, 20.0, 14.0))
 const RESTAURANT_DOORWAY := AABB(Vector3(-20.4, 0.04, -15.4), Vector3(1.8, 2.45, 2.9))
-const PLAYGROUND_CLEARANCE := AABB(Vector3(-31.5, -2.0, 28.0), Vector3(31.0, 20.0, 23.0))
+const PLAZA_RANKINGS_CLEARANCE := AABB(Vector3(-31.5, -2.0, 28.0), Vector3(31.0, 20.0, 23.0))
 const HOTEL_CLEARANCE := AABB(Vector3(-21.0, -2.0, 54.0), Vector3(19.0, 22.0, 19.0))
 const EXTRA_STOREFRONT_CLEARANCES: Array[AABB] = [
 	AABB(Vector3(-57.0, -2.0, -25.0), Vector3(18.0, 22.0, 15.0)),
@@ -159,10 +163,11 @@ func _ready() -> void:
 
 func _build_materials() -> void:
 	_asphalt_material = _textured_material(ASPHALT_DIFF, ASPHALT_NORMAL, 8.0, 0.96)
-	_asphalt_material.albedo_color = Color(0.56, 0.58, 0.56)
+	_asphalt_material.albedo_color = Color(0.50, 0.52, 0.50)
 	_concrete_material = _textured_material(CONCRETE_DIFF, CONCRETE_NORMAL, 5.0, 0.9)
-	_concrete_material.albedo_color = Color(0.8, 0.81, 0.78)
-	_curb_material = _solid_material(Color(0.53, 0.55, 0.52), 0.91)
+	_concrete_material.albedo_color = Color(0.71, 0.73, 0.70)
+	_curb_material = _textured_material(CONCRETE_DIFF, CONCRETE_NORMAL, 1.0, 0.92)
+	_curb_material.albedo_color = Color(0.67, 0.69, 0.66)
 	_white_marking_material = _solid_material(Color(0.88, 0.88, 0.81), 0.82)
 	_yellow_marking_material = _solid_material(Color(0.88, 0.61, 0.19), 0.86)
 	_planter_material = _solid_material(Color(0.35, 0.39, 0.37), 0.91)
@@ -195,19 +200,21 @@ func _build_environment() -> void:
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.19, 0.36, 0.54)
-	sky_material.sky_horizon_color = Color(0.67, 0.75, 0.79)
+	sky_material.sky_horizon_color = Color(0.58, 0.66, 0.70)
 	sky_material.ground_bottom_color = Color(0.23, 0.26, 0.24)
-	sky_material.ground_horizon_color = Color(0.64, 0.70, 0.70)
+	sky_material.ground_horizon_color = Color(0.53, 0.59, 0.59)
 	sky_material.sun_angle_max = 18.0
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.48, 0.57, 0.63)
-	environment.ambient_light_energy = 0.48
+	environment.ambient_light_color = Color(0.42, 0.47, 0.50)
+	environment.ambient_light_energy = 0.36
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.66, 0.73, 0.75)
-	environment.fog_density = 0.0014
+	environment.fog_light_color = Color(0.57, 0.64, 0.67)
+	environment.fog_density = 0.00065
+	environment.fog_depth_begin = 80.0
+	environment.fog_depth_end = 240.0
 	world_environment.environment = environment
 	add_child(world_environment)
 
@@ -217,7 +224,7 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.88, 0.72)
 	sun.light_energy = 0.9
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 48.0
+	sun.directional_shadow_max_distance = 32.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
@@ -227,8 +234,32 @@ func _build_ground_and_street() -> void:
 	_add_plane("CityGround", Vector3(0.0, -0.015, 0.0), Vector2(WORLD_WIDTH, WORLD_DEPTH), _concrete_material)
 
 	_add_plane("AsphaltRoad", Vector3(0.0, 0.012, STREET_CENTER_Z), Vector2(WORLD_WIDTH, STREET_WIDTH), _asphalt_material)
-	_add_plane("NorthSidewalk", Vector3(0.0, 0.025, NORTH_SIDEWALK_Z), Vector2(WORLD_WIDTH, NORTH_SIDEWALK_DEPTH), _concrete_material)
-	_add_plane("SouthSidewalk", Vector3(0.0, 0.025, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 1.5), Vector2(WORLD_WIDTH, 2.5), _concrete_material)
+	var road_min_x := -WORLD_WIDTH * 0.5
+	var road_max_x := WORLD_WIDTH * 0.5
+	var north_road_edge_z := STREET_CENTER_Z - STREET_WIDTH * 0.5
+	var south_road_edge_z := STREET_CENTER_Z + STREET_WIDTH * 0.5
+	var curb_half_depth := ROAD_CURB_DEPTH * 0.5
+	var north_sidewalk_center_z := north_road_edge_z - ROAD_CURB_DEPTH - NORTH_SIDEWALK_DEPTH * 0.5
+	var south_sidewalk_center_z := south_road_edge_z + ROAD_CURB_DEPTH + SOUTH_SIDEWALK_DEPTH * 0.5
+	var junction_gap_half_x := CROSS_STREET_SIDEWALK_OFFSET + CROSS_STREET_SIDEWALK_WIDTH * 0.5
+	var junction_west_x := CITY_CROSS_STREET_X - junction_gap_half_x
+	var junction_east_x := CITY_CROSS_STREET_X + junction_gap_half_x
+	var sidewalk_segments := [Vector2(road_min_x, junction_west_x), Vector2(junction_east_x, road_max_x)]
+	for index in range(sidewalk_segments.size()):
+		var segment: Vector2 = sidewalk_segments[index]
+		var segment_center_x := (segment.x + segment.y) * 0.5
+		var segment_width := segment.y - segment.x
+		var segment_name := "West" if index == 0 else "East"
+		_add_plane("NorthSidewalk" + segment_name, Vector3(segment_center_x, 0.025, north_sidewalk_center_z), Vector2(segment_width, NORTH_SIDEWALK_DEPTH), _concrete_material)
+		_add_plane("SouthSidewalk" + segment_name, Vector3(segment_center_x, 0.025, south_sidewalk_center_z), Vector2(segment_width, SOUTH_SIDEWALK_DEPTH), _concrete_material)
+		_add_box("NorthCurb" + segment_name, Vector3(segment_center_x, 0.12, north_road_edge_z - curb_half_depth), Vector3(segment_width, 0.24, ROAD_CURB_DEPTH), _curb_material, false)
+		_add_box("SouthCurb" + segment_name, Vector3(segment_center_x, 0.12, south_road_edge_z + curb_half_depth), Vector3(segment_width, 0.24, ROAD_CURB_DEPTH), _curb_material, false)
+	for side_index in range(2):
+		var side_x: float = -1.0 if side_index == 0 else 1.0
+		var corner_x: float = CITY_CROSS_STREET_X + side_x * CROSS_STREET_SIDEWALK_OFFSET
+		var horizontal_name := "West" if side_x < 0.0 else "East"
+		_add_plane("JunctionSidewalkNorth" + horizontal_name, Vector3(corner_x, 0.025, north_sidewalk_center_z), Vector2(CROSS_STREET_SIDEWALK_WIDTH, NORTH_SIDEWALK_DEPTH), _concrete_material)
+		_add_plane("JunctionSidewalkSouth" + horizontal_name, Vector3(corner_x, 0.025, south_sidewalk_center_z), Vector2(CROSS_STREET_SIDEWALK_WIDTH, SOUTH_SIDEWALK_DEPTH), _concrete_material)
 	_add_plane("RestaurantParking", Vector3(-18.0, 0.012, -49.0), Vector2(26.0, 11.0), _asphalt_material)
 	for index in range(0, 7):
 		_add_box("ParkingStripe_%02d" % index, Vector3(-29.0 + float(index) * 3.2, 0.03, -46.5), Vector3(0.1, 0.02, 4.6), _white_marking_material, false)
@@ -236,9 +267,6 @@ func _build_ground_and_street() -> void:
 		_add_box("WorldBoundary_%d" % int(x), Vector3(x, 2.0, 0.0), Vector3(0.5, 4.0, WORLD_DEPTH), null, true, false)
 	for z in [-WORLD_DEPTH * 0.5 + 1.5, WORLD_DEPTH * 0.5 - 1.5]:
 		_add_box("WorldBoundaryZ_%d" % int(z), Vector3(0.0, 2.0, z), Vector3(WORLD_WIDTH, 4.0, 0.5), null, true, false)
-	_add_box("NorthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z - STREET_WIDTH * 0.5 - 2.75), Vector3(WORLD_WIDTH, 0.24, 0.28), _curb_material, false)
-	_add_box("SouthCurb", Vector3(0.0, 0.12, STREET_CENTER_Z + STREET_WIDTH * 0.5 + 2.75), Vector3(WORLD_WIDTH, 0.24, 0.28), _curb_material, false)
-
 	for index in range(-5, 6):
 		_add_box("CrosswalkStripe_%02d" % index, Vector3(float(index) * 0.69, 0.035, STREET_CENTER_Z), Vector3(0.36, 0.025, STREET_WIDTH - 0.7), _white_marking_material, false)
 	for side in [-1.0, 1.0]:
@@ -251,10 +279,10 @@ func _build_ground_and_street() -> void:
 func _build_plaza_details() -> void:
 	var plaza_tiles := _textured_material(CONCRETE_TILES_DIFF, CONCRETE_TILES_NORMAL, 3.5, 0.92)
 	plaza_tiles.roughness_texture = CONCRETE_TILES_ROUGH
-	plaza_tiles.albedo_color = Color(0.82, 0.84, 0.81)
+	plaza_tiles.albedo_color = Color(0.74, 0.76, 0.73)
 	_add_plane("ExpandedPlazaPaving", Vector3(0.0, 0.006, 25.0), Vector2(60.0, 50.0), plaza_tiles)
 	_build_fountain(Vector3(0.0, 0.0, 24.0))
-	_build_playground()
+	# A área do antigo parque fica livre para os painéis de ranking por servidor.
 	# A tactile strip guides pedestrians from the plaza toward the crossing.
 	var tactile_material := _solid_material(Color(0.67, 0.49, 0.25), 0.92)
 	for index in range(0, 6):
@@ -1410,15 +1438,18 @@ func _trim_burgerpiz_to_restaurant(model_root: Node3D) -> int:
 		var world_bounds: AABB = mesh_instance.global_transform * mesh_instance.mesh.get_aabb()
 		var outside_new_store := not world_bounds.intersects(STORE_WORLD_BOUNDS)
 		var outside_store_approach := not world_bounds.intersects(STORE_ENTRY_CLEARANCE)
-		var outside_playground := not world_bounds.intersects(PLAYGROUND_CLEARANCE)
+		var outside_rankings := not world_bounds.intersects(PLAZA_RANKINGS_CLEARANCE)
 		var outside_hotel := not world_bounds.intersects(HOTEL_CLEARANCE)
 		var outside_extra_storefronts := true
 		for clearance in EXTRA_STOREFRONT_CLEARANCES:
 			if world_bounds.intersects(clearance):
 				outside_extra_storefronts = false
 				break
-		var scenery_allowed := within_city and outside_new_store and outside_extra_storefronts and outside_playground and outside_hotel and not is_disallowed
+		var scenery_allowed := within_city and outside_new_store and outside_extra_storefronts and outside_rankings and outside_hotel and not is_disallowed
 		mesh_instance.visible = scenery_allowed and (not is_decorative or outside_store_approach)
+		mesh_instance.visibility_range_end = 70.0
+		mesh_instance.visibility_range_end_margin = 10.0
+		mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		mesh_instance.set_meta("lobby_collision", in_building_block and not is_decorative)
 		var casts_lobby_shadow := in_building_block and (lower_name.contains("wall") or lower_name.contains("roof") or lower_name.contains("plaster") or lower_name.contains("burgerpiz"))
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mesh_instance.visible and casts_lobby_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1731,10 +1762,21 @@ func _build_city_expansion() -> void:
 func _build_expansion_street() -> void:
 	var half_depth := WORLD_DEPTH * 0.5 - 6.0
 	_add_plane("CityExpansionRoad", Vector3(CITY_CROSS_STREET_X, 0.016, STREET_CENTER_Z), Vector2(STREET_WIDTH, half_depth * 2.0), _asphalt_material)
-	_add_plane("CityExpansionSidewalkWest", Vector3(CITY_CROSS_STREET_X - 6.0, 0.024, STREET_CENTER_Z), Vector2(2.8, half_depth * 2.0), _concrete_material)
-	_add_plane("CityExpansionSidewalkEast", Vector3(CITY_CROSS_STREET_X + 6.0, 0.024, STREET_CENTER_Z), Vector2(2.8, half_depth * 2.0), _concrete_material)
-	_add_box("CityExpansionCurbWest", Vector3(CITY_CROSS_STREET_X - 4.65, 0.12, STREET_CENTER_Z), Vector3(0.24, 0.24, half_depth * 2.0), _curb_material, false)
-	_add_box("CityExpansionCurbEast", Vector3(CITY_CROSS_STREET_X + 4.65, 0.12, STREET_CENTER_Z), Vector3(0.24, 0.24, half_depth * 2.0), _curb_material, false)
+	var north_sidewalk_outer_edge_z := STREET_CENTER_Z - STREET_WIDTH * 0.5 - ROAD_CURB_DEPTH - NORTH_SIDEWALK_DEPTH
+	var south_sidewalk_outer_edge_z := STREET_CENTER_Z + STREET_WIDTH * 0.5 + ROAD_CURB_DEPTH + SOUTH_SIDEWALK_DEPTH
+	var sidewalk_sections := [Vector2(-half_depth, north_sidewalk_outer_edge_z), Vector2(south_sidewalk_outer_edge_z, half_depth)]
+	for side_index in range(2):
+		var side_x: float = -1.0 if side_index == 0 else 1.0
+		var side_name := "West" if side_x < 0.0 else "East"
+		var sidewalk_x: float = CITY_CROSS_STREET_X + side_x * CROSS_STREET_SIDEWALK_OFFSET
+		var curb_x: float = CITY_CROSS_STREET_X + side_x * (STREET_WIDTH * 0.5 + ROAD_CURB_DEPTH * 0.5)
+		for section_index in range(sidewalk_sections.size()):
+			var section: Vector2 = sidewalk_sections[section_index]
+			var section_length := section.y - section.x
+			var section_center_z := (section.x + section.y) * 0.5
+			var suffix := "" if section_index == 0 else "South"
+			_add_plane("CityExpansionSidewalk" + side_name + suffix, Vector3(sidewalk_x, 0.024, section_center_z), Vector2(CROSS_STREET_SIDEWALK_WIDTH, section_length), _concrete_material)
+			_add_box("CityExpansionCurb" + side_name + suffix, Vector3(curb_x, 0.12, section_center_z), Vector3(ROAD_CURB_DEPTH, 0.24, section_length), _curb_material, false)
 	for index in range(-5, 6):
 		_add_box("CityExpansionCrosswalk_%02d" % index, Vector3(CITY_CROSS_STREET_X, 0.036, STREET_CENTER_Z + float(index) * 0.69), Vector3(STREET_WIDTH - 0.7, 0.024, 0.36), _white_marking_material, false)
 	for index in range(0, 10):
@@ -1932,12 +1974,12 @@ func _build_player() -> void:
 
 	var camera_pivot := Node3D.new()
 	camera_pivot.name = "CameraPivot"
-	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
+	camera_pivot.position = Vector3(0.0, 1.55, 0.0)
 	camera_pivot.rotation.x = deg_to_rad(-8.0)
 	_player.add_child(camera_pivot)
 	var camera_arm := SpringArm3D.new()
 	camera_arm.name = "CameraArm"
-	camera_arm.spring_length = 4.2
+	camera_arm.spring_length = 2.8
 	camera_arm.margin = 0.2
 	camera_arm.collision_mask = 1
 	camera_pivot.add_child(camera_arm)

@@ -18,6 +18,7 @@ func run_tests() -> void:
 	var female_option := selection.find_child("GenderOptionFeminino", true, false) as Button
 	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
 	var camera := lobby.get_node_or_null("Player/CameraPivot/CameraArm/PlayerCamera") as Camera3D
+	var camera_arm := lobby.get_node_or_null("Player/CameraPivot/CameraArm") as SpringArm3D
 	var restaurant := lobby.get_node_or_null("BurgerPizRestaurant") as Node3D
 	var store := lobby.get_node_or_null("ModasSantaAurora") as Node3D
 	var armory := lobby.get_node_or_null("ArmariaSantaAurora") as Node3D
@@ -49,7 +50,7 @@ func run_tests() -> void:
 		_check(player != null and String(player.get("_profile_name")) == "Mateus_Tavares" and String(player.get("_profile_gender")) == "Feminino" and (player.get_node("CharacterName") as Label3D).text == "Mateus_Tavares", "nome e gênero selecionados são aplicados ao personagem")
 		_check(player != null and camera != null and camera.current, "jogador e câmera carregados")
 		_check(female_skeleton != null, "avatar feminino importado com esqueleto humano independente")
-	_check(lobby.get_node_or_null("Player/CameraPivot/CameraArm") is SpringArm3D, "câmera de terceira pessoa com proteção contra paredes")
+		_check(camera_arm != null and camera_arm.spring_length >= 2.6 and camera_arm.spring_length <= 3.0, "câmera central próxima em terceira pessoa com proteção contra paredes")
 	_check(joystick != null and lobby.get_node_or_null("HUD/Overlay/SprintButton") != null, "joystick e botão CORRER disponíveis")
 	var context_button := lobby.get_node_or_null("HUD/Overlay/ContextInteractionButton") as Button
 	_check(context_button != null and lobby.get_node_or_null("HUD/Overlay/HotelDialoguePanel") is PanelContainer, "HUD contextual e painel de diálogo criados")
@@ -66,11 +67,35 @@ func run_tests() -> void:
 	var expansion_sidewalk_west := lobby.get_node_or_null("CityExpansionSidewalkWest") as MeshInstance3D
 	var expansion_sidewalk_east := lobby.get_node_or_null("CityExpansionSidewalkEast") as MeshInstance3D
 	var expansion_crosswalks := lobby.find_children("CityExpansionCrosswalk_*", "MeshInstance3D", true, false)
+	var expansion_sidewalk_segments := lobby.find_children("CityExpansionSidewalk*", "MeshInstance3D", true, false)
 	var ground_body := lobby.get_node_or_null("GroundCollisionBody") as StaticBody3D
 	var ground_shapes := ground_body.find_children("*", "CollisionShape3D", false, false) if ground_body != null else []
 	var ground_collision := ground_shapes[0] as CollisionShape3D if not ground_shapes.is_empty() else null
 	var ground_shape := ground_collision.shape as BoxShape3D if ground_collision != null else null
-	_check(expansion_road != null and expansion_sidewalk_west != null and expansion_sidewalk_east != null and expansion_crosswalks.size() == 11 and ground_shape != null and ground_shape.size.x >= 339.0, "bairro novo amplia o terreno e liga as calçadas por uma avenida com faixa de pedestres")
+	_check(expansion_road != null and expansion_sidewalk_west != null and expansion_sidewalk_east != null and expansion_sidewalk_segments.size() == 4 and expansion_crosswalks.size() == 11 and ground_shape != null and ground_shape.size.x >= 339.0, "bairro novo amplia o terreno e segmenta calçadas antes do cruzamento")
+	var all_sidewalks := lobby.find_children("*Sidewalk*", "MeshInstance3D", true, false)
+	var sidewalks_clear_of_asphalt := not all_sidewalks.is_empty()
+	for sidewalk_item in all_sidewalks:
+		var sidewalk_mesh := sidewalk_item as MeshInstance3D
+		var sidewalk_bounds := _mesh_world_bounds(sidewalk_mesh)
+		var overlaps_main_road := _overlaps_xz(sidewalk_bounds, -170.0, 170.0, -9.5, -0.5)
+		var overlaps_cross_road := _overlaps_xz(sidewalk_bounds, 97.5, 106.5, -74.0, 64.0)
+		if overlaps_main_road or overlaps_cross_road:
+			sidewalks_clear_of_asphalt = false
+	_check(sidewalks_clear_of_asphalt, "nenhuma superfície de calçada invade a pista principal ou o cruzamento")
+	var road_curbs := lobby.find_children("*Curb*", "MeshInstance3D", true, false)
+	var road_curbs_clear := true
+	var checked_road_curbs := 0
+	for curb_item in road_curbs:
+		var curb_mesh := curb_item as MeshInstance3D
+		var curb_name := curb_mesh.name
+		if not curb_name.begins_with("NorthCurb") and not curb_name.begins_with("SouthCurb") and not curb_name.begins_with("CityExpansionCurb"):
+			continue
+		checked_road_curbs += 1
+		var curb_bounds := _mesh_world_bounds(curb_mesh)
+		if _overlaps_xz(curb_bounds, -170.0, 170.0, -9.5, -0.5) or _overlaps_xz(curb_bounds, 97.5, 106.5, -74.0, 64.0):
+			road_curbs_clear = false
+	_check(checked_road_curbs >= 8 and road_curbs_clear, "meios-fios das duas ruas ficam na borda, sem cobrir as pistas")
 	var expansion_building_names := ["ResidencialVista", "CentroEmpresarial", "ClinicaSantaAurora", "GaleriaAvenida"]
 	var expansion_buildings_valid := true
 	for building_name in expansion_building_names:
@@ -80,10 +105,8 @@ func run_tests() -> void:
 		if city_building == null or structure_collision == null or structure_collision.find_children("*", "CollisionShape3D", false, false).size() < 6 or city_building.get_node_or_null("AutomaticDoor_-1") is not AnimatableBody3D or city_building.get_node_or_null("AutomaticDoor_1") is not AnimatableBody3D or city_building.get_node_or_null("BuildingSign") is not Label3D or front_windows.size() < 10:
 			expansion_buildings_valid = false
 	_check(expansion_buildings_valid, "quatro prédios novos têm fachadas/janelas, letreiros, portas automáticas e colisões estruturais")
-	_check(playground != null and playground.position.x < -10.0 and playground.get_node_or_null("PlaygroundSafetySurface") is MeshInstance3D and playground.get_node_or_null("SlideRamp") is MeshInstance3D and playground.get_node_or_null("SwingSeat_-8") is MeshInstance3D and playground.get_node_or_null("SeesawBoard") is MeshInstance3D, "parque amplo no lado esquerdo inclui balanços, escorregador e gangorra")
 	var interaction_zones: Array = lobby.get("_playground_interaction_areas")
-	_check(interaction_zones.size() == 4, "os quatro brinquedos têm zonas individuais de interação")
-	_check(playground != null and playground.get_node_or_null("PlaygroundEquipmentCollision") is StaticBody3D and (playground.get_node("PlaygroundEquipmentCollision") as StaticBody3D).get_child_count() >= 40, "equipamentos e cercamento do parque têm colisões próprias")
+	_check(playground == null and interaction_zones.is_empty(), "parque e zonas de brincar removidos da praça, sem falsa interação ativa")
 	_check(hotel != null and hotel.get_node_or_null("HotelReceptionStructureCollision") is StaticBody3D and receptionist != null and receptionist.get_node_or_null("ReceptionistAvatar") != null, "hotel tem recepção construída e NPC humano")
 	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
 	_check(hotel_voice != null and hotel_voice.stream != null and hotel_voice.max_distance >= 18.0 and receptionist.get_node_or_null("ReceptionistGreetingSubtitle") is Label3D, "NPC tem voz 3D audível e legenda sincronizada")
@@ -223,6 +246,7 @@ func run_tests() -> void:
 		await physics_frame
 	var inside_y := player.global_position.y
 	player.rotation.y = -PI * 0.5
+	player.set("_camera_yaw_target", player.rotation.y)
 	Input.action_press("move_forward")
 	for _frame in range(400):
 		await physics_frame
@@ -438,6 +462,7 @@ func run_tests() -> void:
 func _walk_north(player: CharacterBody3D, at: Vector3, frames: int, yaw: float = 0.0) -> float:
 	player.global_position = at
 	player.rotation.y = yaw
+	player.set("_camera_yaw_target", yaw)
 	player.velocity = Vector3.ZERO
 	for _frame in range(3):
 		await physics_frame
@@ -450,6 +475,7 @@ func _walk_north(player: CharacterBody3D, at: Vector3, frames: int, yaw: float =
 func _walk_east(player: CharacterBody3D, at: Vector3, frames: int) -> float:
 	player.global_position = at
 	player.rotation.y = -PI * 0.5
+	player.set("_camera_yaw_target", player.rotation.y)
 	player.velocity = Vector3.ZERO
 	for _frame in range(3):
 		await physics_frame
@@ -465,6 +491,14 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		failures += 1
 		print("FAIL: ", message)
+
+func _mesh_world_bounds(mesh_instance: MeshInstance3D) -> AABB:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return AABB()
+	return mesh_instance.global_transform * mesh_instance.mesh.get_aabb()
+
+func _overlaps_xz(bounds: AABB, min_x: float, max_x: float, min_z: float, max_z: float) -> bool:
+	return bounds.position.x < max_x and bounds.end.x > min_x and bounds.position.z < max_z and bounds.end.z > min_z
 
 func _male_npc_arms_are_down(avatar: Node3D) -> bool:
 	if avatar == null:

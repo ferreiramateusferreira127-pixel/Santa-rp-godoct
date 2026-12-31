@@ -38,8 +38,8 @@ func run_tests() -> void:
 	_check(avatar.get_meta("profile_gender", "") == "Masculino" and avatar.get_meta("model_resource", "") == "res://assets/modelos/avatar_masculino_usuario.glb" and (player.get_node("CharacterName") as Label3D).text == "Teste_Santa", "seleção masculina carrega o GLB enviado sem peças falsas sobrepostas")
 	_check(_male_arms_are_relaxed_down(skeleton), "os dois braços do jogador masculino ficam baixos e relaxados em repouso")
 
-	_check(camera.current and camera_arm.spring_length >= 4.0, "câmera acompanha o avatar em terceira pessoa")
-	_check(camera.global_position.distance_to(player.global_position) > 3.5, "câmera fica atrás do jogador")
+	_check(camera.current and camera_arm.spring_length >= 2.6 and camera_arm.spring_length <= 3.0, "câmera acompanha o avatar em terceira pessoa a uma distância próxima estilo Rio Rise")
+	_check(camera.global_position.distance_to(player.global_position) > 2.5 and camera.global_position.distance_to(player.global_position) < 3.7, "câmera fica próxima e atrás do jogador")
 	var model_forward := (avatar.global_transform.basis * Vector3.BACK).normalized()
 	var movement_forward := -player.global_transform.basis.z.normalized()
 	_check(model_forward.dot(movement_forward) > 0.95, "rosto masculino aponta para a mesma direção em que o jogador avança")

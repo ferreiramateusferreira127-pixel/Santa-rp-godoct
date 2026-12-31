@@ -50,14 +50,14 @@ func run_tests() -> void:
 	await _push(primary)
 	var secondary := _screen_touch(8, true, canvas_transform * center)
 	await _push(secondary)
-	var yaw_before_secondary := player.rotation.y
+	var yaw_before_secondary := float(player.get("_camera_yaw_target"))
 	await _push(_screen_drag(8, Vector2(viewport_size.x * 0.88, viewport_size.y * 0.48), Vector2(viewport_size.x * 0.5, 0.0)))
-	_check(absf(player.rotation.y - yaw_before_secondary) < 0.0001, "toque secundário iniciado no joystick não vira gesto de câmera")
+	_check(absf(float(player.get("_camera_yaw_target")) - yaw_before_secondary) < 0.0001, "toque secundário iniciado no joystick não vira gesto de câmera")
 	await _push(_screen_touch(7, false, canvas_transform * center))
 	var owner_release_value: Vector2 = joystick.get("value")
 	_check(owner_release_value.length() < 0.01, "soltura do dedo dono limpa o eixo mesmo com toque secundário ativo")
 	await _push(_screen_drag(8, Vector2(viewport_size.x * 0.92, viewport_size.y * 0.48), Vector2(40.0, 0.0)))
-	_check(absf(player.rotation.y - yaw_before_secondary) < 0.0001, "toque secundário capturado permanece bloqueado até soltar")
+	_check(absf(float(player.get("_camera_yaw_target")) - yaw_before_secondary) < 0.0001, "toque secundário capturado permanece bloqueado até soltar")
 	await _push(_screen_touch(8, false, Vector2(viewport_size.x * 0.92, viewport_size.y * 0.48)))
 
 	var directions := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(0.7, -0.7).normalized()]
@@ -72,6 +72,7 @@ func run_tests() -> void:
 		if index < 4:
 			player.global_position = Vector3(0.0, 0.08, 10.0)
 			player.rotation.y = 0.0
+			player.set("_camera_yaw_target", 0.0)
 			player.velocity = Vector3.ZERO
 			for _frame in range(12): await physics_frame
 			var displacement := player.global_position - Vector3(0.0, 0.08, 10.0)
@@ -83,15 +84,15 @@ func run_tests() -> void:
 		await _push(_screen_touch(touch_index, false, canvas_transform * center))
 
 	# Um gesto iniciado à direita controla a câmera; iniciado à esquerda, fora do joystick, não migra ao olhar.
-	var old_yaw := player.rotation.y
+	var old_yaw := float(player.get("_camera_yaw_target"))
 	await _push(_screen_touch(40, true, Vector2(viewport_size.x * 0.8, viewport_size.y * 0.5)))
 	await _push(_screen_drag(40, Vector2(viewport_size.x * 0.83, viewport_size.y * 0.47), Vector2(30.0, -18.0)))
-	_check(absf(player.rotation.y - old_yaw) > 0.001, "arraste iniciado no lado direito altera o olhar horizontal")
+	_check(absf(float(player.get("_camera_yaw_target")) - old_yaw) > 0.001, "arraste iniciado no lado direito altera o olhar horizontal")
 	await _push(_screen_touch(40, false, Vector2(viewport_size.x * 0.83, viewport_size.y * 0.47)))
-	old_yaw = player.rotation.y
+	old_yaw = float(player.get("_camera_yaw_target"))
 	await _push(_screen_touch(41, true, Vector2(viewport_size.x * 0.28, viewport_size.y * 0.5)))
 	await _push(_screen_drag(41, Vector2(viewport_size.x * 0.82, viewport_size.y * 0.5), Vector2(viewport_size.x * 0.54, 0.0)))
-	_check(absf(player.rotation.y - old_yaw) < 0.0001, "arraste que começou à esquerda não vira olhar ao cruzar a tela")
+	_check(absf(float(player.get("_camera_yaw_target")) - old_yaw) < 0.0001, "arraste que começou à esquerda não vira olhar ao cruzar a tela")
 	await _push(_screen_touch(41, false, Vector2(viewport_size.x * 0.82, viewport_size.y * 0.5)))
 
 	# Perda de foco não deixa o personagem andando preso.

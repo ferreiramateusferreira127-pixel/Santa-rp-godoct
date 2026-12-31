@@ -17,6 +17,7 @@ const WALK_ANIMATION_BASE_SPEED := 1.35
 @export var look_sensitivity := 0.0032
 @export var pitch_limit_degrees := 38.0
 @export var base_fov_degrees := 72.0
+@export var camera_yaw_smoothing := 12.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var player_camera: Camera3D = $CameraPivot/CameraArm/PlayerCamera
@@ -24,6 +25,7 @@ const WALK_ANIMATION_BASE_SPEED := 1.35
 
 var _mouse_look := false
 var _look_touch_ids: Dictionary = {}
+var _camera_yaw_target := 0.0
 var _avatar_animation: AnimationPlayer
 var _avatar_idle_animation_name := ""
 var _avatar_walk_animation_name := ""
@@ -42,6 +44,7 @@ var _profile_gender := "Masculino"
 func _ready() -> void:
 	_configure_input_map()
 	_build_avatar()
+	_camera_yaw_target = rotation.y
 	floor_snap_length = 0.25
 	floor_max_angle = deg_to_rad(48.0)
 	_update_camera_fov()
@@ -61,6 +64,9 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		move_and_slide()
 		return
+	var turn_input := Input.get_action_strength("look_right") - Input.get_action_strength("look_left")
+	_camera_yaw_target = wrapf(_camera_yaw_target + turn_input * 1.8 * delta, -PI, PI)
+	rotation.y = lerp_angle(rotation.y, _camera_yaw_target, 1.0 - exp(-camera_yaw_smoothing * delta))
 	var movement := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if joystick != null and joystick.visible:
 		var stick_value: Vector2 = joystick.get("value")
@@ -82,9 +88,7 @@ func _physics_process(delta: float) -> void:
 		_turn_avatar_toward_direction(world_direction, delta)
 	_update_avatar_animation(delta)
 
-	var turn_input := Input.get_action_strength("look_right") - Input.get_action_strength("look_left")
 	var pitch_input := Input.get_action_strength("look_down") - Input.get_action_strength("look_up")
-	rotate_y(turn_input * 1.8 * delta)
 	camera_pivot.rotate_x(pitch_input * 1.5 * delta)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x, deg_to_rad(-pitch_limit_degrees), deg_to_rad(pitch_limit_degrees))
 
@@ -298,7 +302,7 @@ func _notification(what: int) -> void:
 func _apply_look(relative_motion: Vector2) -> void:
 	if _interaction_locked:
 		return
-	rotate_y(-relative_motion.x * look_sensitivity)
+	_camera_yaw_target = wrapf(_camera_yaw_target - relative_motion.x * look_sensitivity, -PI, PI)
 	camera_pivot.rotate_x(-relative_motion.y * look_sensitivity)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x, deg_to_rad(-pitch_limit_degrees), deg_to_rad(pitch_limit_degrees))
 
