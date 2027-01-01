@@ -9,10 +9,13 @@ const AVATAR_SCALE := AVATAR_HEIGHT / MALE_MODEL_HEIGHT
 const FEMALE_AVATAR_SCALE := AVATAR_HEIGHT / FEMALE_MODEL_HEIGHT
 const AVATAR_FACING_YAW := PI
 const FEMALE_AVATAR_FACING_YAW := PI
-const WALK_ANIMATION_BASE_SPEED := 1.35
+const WALK_ANIMATION_BASE_SPEED := 1.0
+const WALK_STEP_DISTANCE := 2.7
 
 @export var move_speed := 5.0
 @export var sprint_speed := 7.0
+@export var ground_acceleration := 14.0
+@export var ground_deceleration := 20.0
 @export var gravity_strength := 20.0
 @export var look_sensitivity := 0.0032
 @export var pitch_limit_degrees := 38.0
@@ -75,17 +78,23 @@ func _physics_process(delta: float) -> void:
 
 	var local_direction := Vector3(movement.x, 0.0, movement.y)
 	var world_direction := (global_transform.basis * local_direction).normalized()
-	var target_speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) or Input.is_action_pressed("sprint") else move_speed
-	velocity.x = world_direction.x * target_speed
-	velocity.z = world_direction.z * target_speed
+	var sprinting := Input.is_key_pressed(KEY_SHIFT) or Input.is_action_pressed("sprint")
+	var target_speed := sprint_speed if sprinting else move_speed
+	var target_horizontal_velocity := world_direction * target_speed if movement.length_squared() > 0.01 else Vector3.ZERO
+	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var acceleration_rate := ground_acceleration if target_horizontal_velocity.length_squared() > horizontal_velocity.length_squared() else ground_deceleration
+	horizontal_velocity = horizontal_velocity.move_toward(target_horizontal_velocity, acceleration_rate * delta)
+	velocity.x = horizontal_velocity.x
+	velocity.z = horizontal_velocity.z
 
 	if not is_on_floor():
 		velocity.y -= gravity_strength * delta
 	elif velocity.y < 0.0:
 		velocity.y = -0.1
 	move_and_slide()
-	if world_direction.length_squared() > 0.01:
-		_turn_avatar_toward_direction(world_direction, delta)
+	var actual_travel_direction := Vector3(velocity.x, 0.0, velocity.z)
+	if actual_travel_direction.length_squared() > 0.025:
+		_turn_avatar_toward_direction(actual_travel_direction.normalized(), delta)
 	_update_avatar_animation(delta)
 
 	var pitch_input := Input.get_action_strength("look_down") - Input.get_action_strength("look_up")
@@ -389,16 +398,16 @@ func _set_male_rest_pose() -> void:
 
 func _update_avatar_animation(delta: float) -> void:
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
-	if flat_speed > 0.18:
+	if flat_speed > 0.12:
 		var sprinting := Input.is_key_pressed(KEY_SHIFT) or Input.is_action_pressed("sprint")
-		var speed_ratio := clampf(flat_speed / move_speed, 0.75, 1.55)
-		var cadence := lerpf(1.45, 1.95, clampf((speed_ratio - 0.75) / 0.8, 0.0, 1.0))
+		var speed_ratio := clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.4)
+		var cadence := maxf(0.22, flat_speed / WALK_STEP_DISTANCE)
 		_movement_animation_phase = fposmod(_movement_animation_phase + delta * TAU * cadence, TAU)
 		if _avatar_animation != null and not _avatar_walk_animation_name.is_empty():
 			var animation_name := "jog" if sprinting and _avatar_animation.has_animation("jog") else _avatar_walk_animation_name
 			if _avatar_animation.current_animation != animation_name or not _avatar_animation.is_playing():
 				_avatar_animation.play(animation_name, 0.16)
-			_avatar_animation.speed_scale = WALK_ANIMATION_BASE_SPEED * speed_ratio
+			_avatar_animation.speed_scale = clampf(WALK_ANIMATION_BASE_SPEED * maxf(speed_ratio, 0.48), 0.48, 1.4)
 		else:
 			_apply_procedural_walk_pose(_movement_animation_phase)
 		_update_avatar_body_motion(true, delta)
@@ -423,7 +432,7 @@ func _turn_avatar_toward_direction(direction: Vector3, delta: float) -> void:
 		return
 	var target_world_yaw := atan2(horizontal.x, horizontal.y)
 	var target_local_yaw := target_world_yaw - global_rotation.y
-	var blend := 1.0 - exp(-delta * 12.0)
+	var blend := 1.0 - exp(-delta * 9.0)
 	_avatar_visuals.rotation.y = lerp_angle(_avatar_visuals.rotation.y, target_local_yaw, blend)
 
 func _update_avatar_body_motion(walking: bool, delta: float) -> void:
@@ -432,9 +441,13 @@ func _update_avatar_body_motion(walking: bool, delta: float) -> void:
 	var target_position := _avatar_rest_position
 	if walking:
 		var phase := _movement_animation_phase
-		target_position.y += maxf(0.0, sin(phase * 2.0)) * 0.045
-		target_position.x += sin(phase) * 0.018
-	var blend := 1.0 - exp(-delta * 14.0)
+		var intensity := clampf(Vector2(velocity.x, velocity.z).length() / maxf(move_speed, 0.1), 0.0, 1.2)
+		target_position.y += maxf(0.0, sin(phase * 2.0)) * 0.026 * intensity
+		target_position.x += sin(phase) * 0.012 * intensity
+		_avatar_visuals.rotation.z = lerpf(_avatar_visuals.rotation.z, sin(phase * 2.0) * 0.012 * intensity, 1.0 - exp(-delta * 10.0))
+	else:
+		_avatar_visuals.rotation.z = lerpf(_avatar_visuals.rotation.z, 0.0, 1.0 - exp(-delta * 8.0))
+	var blend := 1.0 - exp(-delta * 10.0)
 	_avatar_visuals.position = _avatar_visuals.position.lerp(target_position, blend)
 
 func _apply_procedural_walk_pose(cycle_phase: float) -> void:
@@ -445,21 +458,24 @@ func _apply_procedural_walk_pose(cycle_phase: float) -> void:
 	var opposite_stride := sin(cycle_phase + PI)
 	var left_recovery := maxf(0.0, sin(cycle_phase + PI * 0.5))
 	var right_recovery := maxf(0.0, sin(cycle_phase - PI * 0.5))
-	_set_activity_bone_rotation("L_Thigh", Vector3(22.0 * stride, 0.0, 0.0))
-	_set_activity_bone_rotation("R_Thigh", Vector3(22.0 * opposite_stride, 0.0, 0.0))
-	_set_activity_bone_rotation("L_Calf", Vector3(30.0 * maxf(0.0, -stride), 0.0, 0.0))
-	_set_activity_bone_rotation("R_Calf", Vector3(30.0 * maxf(0.0, stride), 0.0, 0.0))
-	_set_activity_bone_rotation("L_Foot", Vector3(-11.0 * left_recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("R_Foot", Vector3(-11.0 * right_recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("L_Toe", Vector3(5.0 * left_recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("R_Toe", Vector3(5.0 * right_recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("L_Upperarm", Vector3(-13.0 * stride, 0.0, -3.0 * stride))
-	_set_activity_bone_rotation("R_Upperarm", Vector3(-13.0 * opposite_stride, 0.0, -3.0 * opposite_stride))
-	_set_activity_bone_rotation("L_Forearm", Vector3(-13.0 - 8.0 * left_recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("R_Forearm", Vector3(-13.0 - 8.0 * right_recovery, 0.0, 0.0))
-	_set_activity_bone_rotation("Spine01", Vector3(-2.0, 2.5 * stride, -1.2 * stride))
-	_set_activity_bone_rotation("Spine02", Vector3(0.0, -1.6 * stride, 0.0))
-	_set_activity_bone_rotation("Neck", Vector3(0.0, -1.2 * stride, 0.0))
+	var intensity := clampf(Vector2(velocity.x, velocity.z).length() / maxf(move_speed, 0.1), 0.35, 1.25)
+	var leg_swing := lerpf(13.0, 24.0, intensity)
+	var arm_swing := lerpf(9.0, 20.0, intensity)
+	_set_activity_bone_rotation("L_Thigh", Vector3(leg_swing * stride, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Thigh", Vector3(leg_swing * opposite_stride, 0.0, 0.0))
+	_set_activity_bone_rotation("L_Calf", Vector3(lerpf(14.0, 34.0, intensity) * maxf(0.0, -stride), 0.0, 0.0))
+	_set_activity_bone_rotation("R_Calf", Vector3(lerpf(14.0, 34.0, intensity) * maxf(0.0, stride), 0.0, 0.0))
+	_set_activity_bone_rotation("L_Foot", Vector3(-13.0 * left_recovery * intensity, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Foot", Vector3(-13.0 * right_recovery * intensity, 0.0, 0.0))
+	_set_activity_bone_rotation("L_Toe", Vector3(7.0 * left_recovery * intensity, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Toe", Vector3(7.0 * right_recovery * intensity, 0.0, 0.0))
+	_set_activity_bone_rotation("L_Upperarm", Vector3(-arm_swing * stride, 0.0, -2.0 * stride))
+	_set_activity_bone_rotation("R_Upperarm", Vector3(-arm_swing * opposite_stride, 0.0, -2.0 * opposite_stride))
+	_set_activity_bone_rotation("L_Forearm", Vector3(-12.0 - 8.0 * left_recovery * intensity, 0.0, 0.0))
+	_set_activity_bone_rotation("R_Forearm", Vector3(-12.0 - 8.0 * right_recovery * intensity, 0.0, 0.0))
+	_set_activity_bone_rotation("Spine01", Vector3(-2.5 * intensity, 2.0 * stride * intensity, -1.5 * stride * intensity))
+	_set_activity_bone_rotation("Spine02", Vector3(0.0, -1.2 * stride * intensity, 0.0))
+	_set_activity_bone_rotation("Neck", Vector3(0.0, -0.6 * stride * intensity, 0.0))
 
 func _configure_input_map() -> void:
 	_add_key_action("move_forward", KEY_W)

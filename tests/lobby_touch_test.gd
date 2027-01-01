@@ -74,7 +74,7 @@ func run_tests() -> void:
 			player.rotation.y = 0.0
 			player.set("_camera_yaw_target", 0.0)
 			player.velocity = Vector3.ZERO
-			for _frame in range(12): await physics_frame
+			for _frame in range(24): await physics_frame
 			var displacement := player.global_position - Vector3(0.0, 0.08, 10.0)
 			match direction_names[index]:
 				"avanço": _check(displacement.z < -0.35, "joystick move para frente")

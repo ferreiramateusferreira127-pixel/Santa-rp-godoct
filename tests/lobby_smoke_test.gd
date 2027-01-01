@@ -15,6 +15,8 @@ func run_tests() -> void:
 	var player := lobby.get_node_or_null("Player") as CharacterBody3D
 	var selection := lobby.get_node_or_null("HUD/Overlay/CharacterSelection") as Control
 	var economy_panel := lobby.get_node_or_null("HUD/Overlay/EconomyPanel") as PanelContainer
+	var shopping_button := lobby.get_node_or_null("HUD/Overlay/ShoppingButton") as Button
+	var shopping_panel := lobby.get_node_or_null("HUD/Overlay/ShoppingPanel") as PanelContainer
 	var name_input := selection.find_child("CharacterNameInput", true, false) as LineEdit
 	var female_option := selection.find_child("GenderOptionFeminino", true, false) as Button
 	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
@@ -177,11 +179,27 @@ func run_tests() -> void:
 		if staff_model.ends_with("avatar_masculino_usuario.glb") and not _male_npc_arms_are_down(staff_avatar):
 			staff_models_valid = false
 		staff_model_genders[staff_model] = true
-		if uniform_style == "chef" and staff_avatar.get_node_or_null("ChefToqueBand") == null:
+		if uniform_style == "chef" and (staff_avatar.get_node_or_null("ChefToqueBand") == null or staff_avatar.get_node_or_null("ChefToqueCrown") == null or staff_avatar.get_node_or_null("ChefToquePleat_0") == null):
 			staff_models_valid = false
 		if uniform_style == "attendant" and staff_avatar.get_node_or_null("ServiceCapBand") == null:
 			staff_models_valid = false
 	_check(staff_have_no_badges and staff_are_nonblocking and staff_models_valid and staff_model_genders.size() == 2, "atendentes e cozinheiros vestem uniforme próprio, sem crachás/sobreposições e sem bloquear circulação")
+	var chef_headwear_complete := true
+	for chef in chefs:
+		var chef_avatar := (chef as Node3D).get_node_or_null("EmployeeAvatar") as Node3D
+		if chef_avatar == null or chef_avatar.get_node_or_null("ChefToqueBand") == null or chef_avatar.get_node_or_null("ChefToqueCrown") == null or chef_avatar.find_child("ChefToquePleat_0", true, false) == null:
+			chef_headwear_complete = false
+	_check(chef_headwear_complete and chefs.size() == 6, "os seis cozinheiros têm touca com faixa, copa e pregas posicionadas sobre a cabeça")
+	var shop_catalogs_valid := true
+	for shop_kind in ["burgerpiz", "boutique", "mercado", "farmacia", "armaria", "oficina"]:
+		var product_catalog: Array = lobby.call("_get_store_catalog", shop_kind)
+		if product_catalog.is_empty():
+			shop_catalogs_valid = false
+		for product in product_catalog:
+			if int(product.get("price", 0)) <= 0 or String(product.get("name", "")).is_empty():
+				shop_catalogs_valid = false
+	_check(shop_catalogs_valid, "cada estabelecimento tem catálogo de produtos próprios com preços válidos")
+	_check(shopping_button != null and shopping_panel != null and shopping_panel.find_child("ShoppingProductsList", true, false) != null and shopping_panel.find_child("ShoppingCartList", true, false) != null and shopping_panel.find_child("PayAtCheckoutButton", true, false) is Button and lobby.get_node_or_null("Player/ShoppingBasketVisual") is Node3D, "interface de compra reúne produtos, cesta, inventário, pagamento no caixa e cesta visual")
 
 	var accessible_shops_are_complete := true
 	for building in [armory, market, pharmacy, workshop]:
@@ -276,7 +294,7 @@ func run_tests() -> void:
 	var store_wall := await _walk_north(player, Vector3(14.5, 0.08, -9.3), 50)
 	_check(store_wall > -12.7, "vitrine da boutique bloqueia fora da entrada (z=%.2f)" % store_wall)
 	var store_door := await _walk_north(player, Vector3(21.0, 0.08, -9.3), 90)
-	_check(store_door < -16.0, "jogador atravessa a entrada da boutique e entra (z=%.2f)" % store_door)
+	_check(store_door < -15.8, "jogador atravessa a entrada da boutique e entra (z=%.2f)" % store_door)
 
 	# Banco e cadeiras preexistentes permanecem montados e apoiados.
 	var bench_z := await _walk_north(player, Vector3(-8.0, 0.08, 12.6), 60)

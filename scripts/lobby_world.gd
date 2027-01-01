@@ -20,6 +20,36 @@ const ECONOMY_DEFAULT_MONEY := 1000
 const ROOM_RENTAL_COST := 250
 const EMPLOYEE_SHIFT_COOLDOWN_SECONDS := 900
 const ECONOMY_PROFILE_PATH := "user://santa_rp_profile.cfg"
+const STORE_CATALOGS := {
+	"mercado": [
+		{"id": "arroz", "name": "Arroz 5 kg", "price": 28}, {"id": "feijao", "name": "Feijão 1 kg", "price": 9},
+		{"id": "leite", "name": "Leite integral", "price": 6}, {"id": "pao", "name": "Pão francês (un.)", "price": 2},
+		{"id": "cafe", "name": "Café 500 g", "price": 18}, {"id": "banana", "name": "Banana (dúzia)", "price": 10},
+		{"id": "suco", "name": "Suco de laranja", "price": 8}, {"id": "biscoito", "name": "Biscoito", "price": 5}
+	],
+	"boutique": [
+		{"id": "camiseta", "name": "Camiseta casual", "price": 45}, {"id": "calca", "name": "Calça jeans", "price": 95},
+		{"id": "vestido", "name": "Vestido urbano", "price": 120}, {"id": "jaqueta", "name": "Jaqueta", "price": 160},
+		{"id": "tenis", "name": "Tênis casual", "price": 135}, {"id": "bone", "name": "Boné", "price": 32}
+	],
+	"farmacia": [
+		{"id": "curativos", "name": "Curativos", "price": 12}, {"id": "vitaminas", "name": "Vitaminas", "price": 34},
+		{"id": "higiene", "name": "Kit de higiene", "price": 22}, {"id": "protetor", "name": "Protetor solar", "price": 39},
+		{"id": "termometro", "name": "Termômetro", "price": 28}
+	],
+	"armaria": [
+		{"id": "radio", "name": "Rádio comunicador RP", "price": 85}, {"id": "lanterna", "name": "Lanterna", "price": 42},
+		{"id": "colete", "name": "Colete de proteção RP", "price": 140}, {"id": "algemas", "name": "Algemas cenográficas RP", "price": 55}
+	],
+	"oficina": [
+		{"id": "oleo", "name": "Óleo de motor", "price": 48}, {"id": "pneu", "name": "Pneu", "price": 210},
+		{"id": "revisao", "name": "Revisão básica", "price": 180}, {"id": "lavagem", "name": "Lavagem automotiva", "price": 35}
+	],
+	"burgerpiz": [
+		{"id": "pizza", "name": "Pizza individual", "price": 38}, {"id": "hamburguer", "name": "Hambúrguer da casa", "price": 29},
+		{"id": "batata", "name": "Batata frita", "price": 15}, {"id": "refrigerante", "name": "Refrigerante", "price": 8}
+	]
+}
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -114,6 +144,19 @@ var _economy_level_label: Label
 var _economy_xp_label: Label
 var _economy_xp_bar: ProgressBar
 var _economy_feedback_label: Label
+var _shopping_button: Button
+var _shopping_panel: PanelContainer
+var _shopping_products_list: VBoxContainer
+var _shopping_cart_list: VBoxContainer
+var _shopping_store_label: Label
+var _shopping_inventory_label: Label
+var _shopping_total_label: Label
+var _shopping_feedback_label: Label
+var _shopping_pay_button: Button
+var _shopping_cart: Dictionary = {}
+var _player_inventory: Dictionary = {}
+var _selected_store: Node3D
+var _basket_visual: Node3D
 var _profile_save_path := ECONOMY_PROFILE_PATH
 var _player_money := ECONOMY_DEFAULT_MONEY
 var _player_level := 1
@@ -594,6 +637,8 @@ func _place_shops() -> void:
 	var restaurant := RESTAURANT_SCENE.instantiate() as Node3D
 	restaurant.name = "BurgerPizRestaurant"
 	restaurant.position = RESTAURANT_ORIGIN
+	restaurant.set_meta("store_kind", "burgerpiz")
+	restaurant.set_meta("cashier_local_position", Vector3(-0.95, 0.0, 8.15))
 	add_child(restaurant)
 	var visible_meshes := _trim_burgerpiz_to_restaurant(restaurant)
 	_add_back_building_collisions(restaurant)
@@ -761,17 +806,37 @@ func _add_work_apron(avatar: Node3D, color: Color) -> void:
 	_add_npc_uniform_mesh(avatar, "WorkApron", apron, _solid_material(color, 0.88), Vector3(0.0, 0.49, -0.145), Vector3(1.0, 1.0, 1.0))
 
 func _add_work_hat(avatar: Node3D, node_prefix: String, band_color: Color, crown_color: Color) -> void:
+	var head_position := _get_avatar_head_position(avatar)
+	var band_y := head_position.y + 0.105
 	var band := CylinderMesh.new()
-	band.top_radius = 0.105
-	band.bottom_radius = 0.12
-	band.height = 0.07
+	band.top_radius = 0.112 if node_prefix == "ChefToque" else 0.10
+	band.bottom_radius = 0.128 if node_prefix == "ChefToque" else 0.12
+	band.height = 0.055
 	band.radial_segments = 20
-	_add_npc_uniform_mesh(avatar, node_prefix + "Band", band, _solid_material(band_color, 0.78), Vector3(0.0, 0.965, 0.0))
+	_add_npc_uniform_mesh(avatar, node_prefix + "Band", band, _solid_material(band_color, 0.78), Vector3(head_position.x, band_y, head_position.z))
 	var crown := SphereMesh.new()
-	crown.radius = 0.108
-	crown.height = 0.14
+	crown.radius = 0.118 if node_prefix == "ChefToque" else 0.105
+	crown.height = 0.22 if node_prefix == "ChefToque" else 0.14
 	crown.radial_segments = 20
-	_add_npc_uniform_mesh(avatar, node_prefix + "Crown", crown, _solid_material(crown_color, 0.80), Vector3(0.0, 1.045, 0.0), Vector3(1.0, 0.72, 1.0))
+	_add_npc_uniform_mesh(avatar, node_prefix + "Crown", crown, _solid_material(crown_color, 0.80), Vector3(head_position.x, band_y + 0.105, head_position.z), Vector3(1.0, 0.78, 1.0))
+	if node_prefix == "ChefToque":
+		var pleat := SphereMesh.new()
+		pleat.radius = 0.072
+		pleat.height = 0.16
+		pleat.radial_segments = 16
+		for index in range(3):
+			var x_offset := float(index - 1) * 0.075
+			_add_npc_uniform_mesh(avatar, "ChefToquePleat_%d" % index, pleat, _solid_material(crown_color.lightened(0.035), 0.80), Vector3(head_position.x + x_offset, band_y + 0.12, head_position.z), Vector3(0.8, 1.0, 0.8))
+
+func _get_avatar_head_position(avatar: Node3D) -> Vector3:
+	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null:
+		return Vector3(0.0, 1.48, 0.0)
+	for bone_index in range(skeleton.get_bone_count()):
+		if skeleton.get_bone_name(bone_index).to_lower().begins_with("head_") or skeleton.get_bone_name(bone_index).to_lower() == "head":
+			var head_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_index).origin
+			return avatar.to_local(head_global)
+	return Vector3(0.0, 1.48, 0.0)
 
 func _add_uniform_edge(avatar: Node3D, node_name: String, color: Color) -> void:
 	var edge := BoxMesh.new()
@@ -981,6 +1046,9 @@ func _update_contextual_interaction() -> void:
 	if not _active_activity.is_empty():
 		_context_button.text = "SAIR"
 		_context_button.visible = true
+		return
+	if _shopping_panel != null and _shopping_panel.visible:
+		_context_button.visible = false
 		return
 	if _dialogue_panel != null and _dialogue_panel.visible:
 		_context_button.visible = false
@@ -1346,6 +1414,9 @@ func _build_storefront(node_name: String, main_sign: String, sub_sign: String, a
 	building.name = node_name
 	building.position = at
 	building.scale = Vector3.ONE * STOREFRONT_SCALE
+	building.set_meta("store_kind", kind)
+	building.set_meta("entry_local_position", Vector3(0.0, 0.0, 5.0))
+	building.set_meta("cashier_local_position", Vector3(0.0, 0.0, -3.2 if kind != "oficina" else -3.35))
 	add_child(building)
 	var wall := _textured_material(PAINTED_PLASTER_DIFF, PAINTED_PLASTER_NORMAL, 1.2, 0.9)
 	wall.roughness_texture = PAINTED_PLASTER_ROUGH
@@ -1453,7 +1524,8 @@ func _populate_store_interior(building: Node3D, kind: String) -> void:
 			for level in range(4):
 				_add_box_to(building, "GroceryShelf_%d_%d" % [int(side), level], Vector3(shelf_x, 0.68 + float(level) * 0.62, -0.2), Vector3(1.12, 0.08, 7.1), _solid_material(Color(0.72, 0.72, 0.64), 0.8), false)
 				for product in range(5):
-					_add_box_to(building, "GroceryProduct_%d_%d_%d" % [int(side), level, product], Vector3(shelf_x - side * 0.2, 0.9 + float(level) * 0.62, -2.8 + float(product) * 1.25), Vector3(0.4, 0.34, 0.38), _solid_material(products[(product + level) % products.size()], 0.76), false)
+					var grocery := _add_box_to(building, "GroceryProduct_%d_%d_%d" % [int(side), level, product], Vector3(shelf_x - side * 0.2, 0.9 + float(level) * 0.62, -2.8 + float(product) * 1.25), Vector3(0.4, 0.34, 0.38), _solid_material(products[(product + level) % products.size()], 0.76), false)
+					_tag_store_product_mesh(grocery, kind, level * 5 + product)
 		_add_box_to(building, "CheckoutDesk", Vector3(0.0, 0.55, -3.25), Vector3(4.0, 1.1, 1.1), shelf, false)
 		_add_box_to(building, "ColdDrinkFridge", Vector3(0.0, 1.55, -4.0), Vector3(3.5, 2.8, 0.35), _solid_material(Color(0.31, 0.58, 0.62), 0.24), false)
 		_add_boutique_label(building, "MarketServiceLabel", "MERCEARIA • BEBIDAS • CAIXA", Vector3(0.0, 4.15, -3.95), 15, Color(0.92, 0.89, 0.77))
@@ -1466,7 +1538,8 @@ func _populate_store_interior(building: Node3D, kind: String) -> void:
 			for level in range(4):
 				_add_box_to(building, "MedicineShelf_%d_%d" % [int(side), level], Vector3(cabinet_x - side * 0.1, 0.75 + float(level) * 0.62, -0.1), Vector3(1.04, 0.08, 6.9), green, false)
 				for item in range(5):
-					_add_box_to(building, "MedicineBox_%d_%d_%d" % [int(side), level, item], Vector3(cabinet_x - side * 0.2, 0.95 + float(level) * 0.62, -2.5 + float(item) * 1.15), Vector3(0.37, 0.32, 0.34), _solid_material(products[(item + level) % products.size()], 0.86), false)
+					var medicine := _add_box_to(building, "MedicineBox_%d_%d_%d" % [int(side), level, item], Vector3(cabinet_x - side * 0.2, 0.95 + float(level) * 0.62, -2.5 + float(item) * 1.15), Vector3(0.37, 0.32, 0.34), _solid_material(products[(item + level) % products.size()], 0.86), false)
+					_tag_store_product_mesh(medicine, kind, level * 5 + item)
 		_add_box_to(building, "PharmacyCounter", Vector3(0.0, 0.55, -3.2), Vector3(4.2, 1.1, 1.1), white, false)
 		_add_box_to(building, "PharmacyCounterTop", Vector3(0.0, 1.15, -3.2), Vector3(4.35, 0.12, 1.18), green, false)
 		_add_box_to(building, "MedicalCrossVertical", Vector3(0.0, 3.5, -4.02), Vector3(0.22, 0.9, 0.12), green, false)
@@ -1490,6 +1563,9 @@ func _build_boutique() -> int:
 	shop.name = "ModasSantaAurora"
 	shop.position = STORE_ORIGIN
 	shop.scale = Vector3.ONE * BOUTIQUE_SCALE
+	shop.set_meta("store_kind", "boutique")
+	shop.set_meta("entry_local_position", Vector3(0.0, 0.0, 7.0))
+	shop.set_meta("cashier_local_position", Vector3(0.0, 0.0, -5.0))
 	add_child(shop)
 	var wall := _solid_material(Color(0.79, 0.70, 0.57), 0.88)
 	var teal := _solid_material(Color(0.055, 0.25, 0.24), 0.62)
@@ -1548,9 +1624,10 @@ func _build_boutique() -> int:
 		_add_box_to(shop, "ClothingRail_%d" % rack_index, Vector3(rack_x, 1.58, rack_z), Vector3(3.7, 0.08, 0.10), _metal_material, false)
 		for side in [-1.0, 1.0]:
 			_add_box_to(shop, "RailFoot_%d_%d" % [rack_index, int(side)], Vector3(rack_x + side * 1.55, 0.82, rack_z), Vector3(0.08, 1.55, 0.08), _metal_material, false)
-		for garment in range(7):
-			var shirt := _add_box_to(shop, "Garment_%d_%d" % [rack_index, garment], Vector3(rack_x - 1.42 + float(garment) * 0.47, 1.18, rack_z), Vector3(0.34, 0.68, 0.13), _solid_material(garment_colors[(garment + rack_index * 2) % garment_colors.size()], 0.82), false)
-			shirt.rotation.z = deg_to_rad(float((garment % 3) - 1) * 3.0)
+			for garment in range(7):
+				var shirt := _add_box_to(shop, "Garment_%d_%d" % [rack_index, garment], Vector3(rack_x - 1.42 + float(garment) * 0.47, 1.18, rack_z), Vector3(0.34, 0.68, 0.13), _solid_material(garment_colors[(garment + rack_index * 2) % garment_colors.size()], 0.82), false)
+				shirt.rotation.z = deg_to_rad(float((garment % 3) - 1) * 3.0)
+				_tag_store_product_mesh(shirt, "boutique", rack_index * 7 + garment)
 	_add_box_to(shop, "CheckoutCounter", Vector3(0.0, 0.55, -5.0), Vector3(4.2, 1.1, 1.0), wood, false)
 	_add_box_to(shop, "CheckoutTop", Vector3(0.0, 1.14, -5.0), Vector3(4.35, 0.12, 1.1), trim, false)
 	for rack_x in [-4.7, 4.7]:
@@ -2153,7 +2230,381 @@ func _build_player() -> void:
 	camera.far = 170.0
 	camera_arm.add_child(camera)
 	add_child(_player)
+	_build_basket_visual()
 	_player.call("set_interaction_locked", true)
+
+func _get_store_nodes() -> Array[Node3D]:
+	var stores: Array[Node3D] = []
+	for store_name in ["BurgerPizRestaurant", "ModasSantaAurora", "ArmariaSantaAurora", "MercadoSantaAurora", "FarmaciaSantaAurora", "OficinaSantaAurora"]:
+		var store := get_node_or_null(store_name) as Node3D
+		if store != null:
+			stores.append(store)
+	return stores
+
+func _get_store_catalog(kind: String) -> Array:
+	var catalog: Variant = STORE_CATALOGS.get(kind, [])
+	return catalog if catalog is Array else []
+
+func _tag_store_product_mesh(product: MeshInstance3D, kind: String, index: int) -> void:
+	var catalog := _get_store_catalog(kind)
+	if product == null or catalog.is_empty():
+		return
+	var item: Dictionary = catalog[posmod(index, catalog.size())]
+	product.set_meta("product_id", String(item["id"]))
+	product.set_meta("product_name", String(item["name"]))
+	product.set_meta("product_price", int(item["price"]))
+
+func _get_nearest_store() -> Node3D:
+	if _player == null:
+		return null
+	var nearest: Node3D
+	var nearest_score := INF
+	for store in _get_store_nodes():
+		var kind := String(store.get_meta("store_kind", ""))
+		var score := INF
+		if kind == "burgerpiz":
+			for attendant_name in ["Attendant_01", "Attendant_02"]:
+				var attendant := store.get_node_or_null(attendant_name) as Node3D
+				if attendant != null:
+					score = minf(score, Vector2(_player.global_position.x - attendant.global_position.x, _player.global_position.z - attendant.global_position.z).length())
+			if score > 6.0:
+				continue
+		else:
+			var local_player := store.to_local(_player.global_position)
+			var max_half_width := 12.0 if kind == "boutique" else 7.2
+			if absf(local_player.x) > max_half_width or local_player.z < -8.0 or local_player.z > 10.5:
+				continue
+			var entry: Vector3 = store.get_meta("entry_local_position", Vector3.ZERO)
+			score = Vector2(local_player.x - entry.x, local_player.z - entry.z).length()
+		if score < nearest_score:
+			nearest_score = score
+			nearest = store
+	return nearest
+
+func _get_nearest_checkout_store() -> Node3D:
+	if _player == null:
+		return null
+	var nearest: Node3D
+	var nearest_distance := 3.25
+	for store in _get_store_nodes():
+		var checkout_local: Vector3 = store.get_meta("cashier_local_position", Vector3.ZERO)
+		var checkout_world := store.to_global(checkout_local)
+		var distance := Vector2(_player.global_position.x - checkout_world.x, _player.global_position.z - checkout_world.z).length()
+		if distance <= nearest_distance:
+			nearest_distance = distance
+			nearest = store
+	return nearest
+
+func _get_store_title(store: Node3D) -> String:
+	if store == null:
+		return "Nenhuma loja por perto"
+	var titles := {"burgerpiz": "BurgerPiz", "boutique": "Modas Santa Aurora", "mercado": "Mercado Bom Preço", "farmacia": "Farmácia Santa Aurora", "armaria": "Armaria Santa Aurora", "oficina": "Oficina Auto Center"}
+	return String(titles.get(String(store.get_meta("store_kind", "")), store.name))
+
+func _item_key(kind: String, item_id: String) -> String:
+	return kind + ":" + item_id
+
+func _get_item_by_key(key: String) -> Dictionary:
+	var separator := key.find(":")
+	if separator < 0:
+		return {}
+	var kind := key.substr(0, separator)
+	var item_id := key.substr(separator + 1)
+	for item in _get_store_catalog(kind):
+		if String(item.get("id", "")) == item_id:
+			return item
+	return {}
+
+func _shopping_cart_count() -> int:
+	var count := 0
+	for quantity in _shopping_cart.values():
+		count += maxi(0, int(quantity))
+	return count
+
+func _shopping_cart_total() -> int:
+	var total := 0
+	for key in _shopping_cart:
+		var item := _get_item_by_key(String(key))
+		total += int(item.get("price", 0)) * maxi(0, int(_shopping_cart[key]))
+	return total
+
+func _add_product_to_cart(kind: String, item_id: String) -> void:
+	var item := _get_item_by_key(_item_key(kind, item_id))
+	if item.is_empty():
+		return
+	var key := _item_key(kind, item_id)
+	_shopping_cart[key] = int(_shopping_cart.get(key, 0)) + 1
+	_shopping_feedback_label.text = String(item["name"]) + " adicionado à cesta."
+	_refresh_shopping_ui()
+	_update_basket_visual()
+
+func _remove_one_from_cart(key: String) -> void:
+	if not _shopping_cart.has(key):
+		return
+	var remaining := int(_shopping_cart[key]) - 1
+	if remaining <= 0:
+		_shopping_cart.erase(key)
+	else:
+		_shopping_cart[key] = remaining
+	_shopping_feedback_label.text = "Item removido da cesta."
+	_refresh_shopping_ui()
+	_update_basket_visual()
+
+func _on_shopping_pay_pressed() -> void:
+	if _shopping_cart.is_empty():
+		_shopping_feedback_label.text = "Sua cesta está vazia."
+		return
+	if _get_nearest_checkout_store() == null:
+		_shopping_feedback_label.text = "Leve a cesta até o caixa de uma loja para pagar."
+		return
+	var total := _shopping_cart_total()
+	if _player_money < total:
+		_shopping_feedback_label.text = "Saldo insuficiente. Faltam %s." % _format_currency(total - _player_money)
+		return
+	_change_player_money(-total)
+	for key in _shopping_cart:
+		_player_inventory[key] = int(_player_inventory.get(key, 0)) + int(_shopping_cart[key])
+	_shopping_cart.clear()
+	_save_economy_profile()
+	_shopping_feedback_label.text = "Compra paga! Seus itens estão no inventário."
+	_refresh_shopping_ui()
+	_update_basket_visual()
+
+func _build_basket_visual() -> void:
+	if _player == null:
+		return
+	_basket_visual = Node3D.new()
+	_basket_visual.name = "ShoppingBasketVisual"
+	_basket_visual.position = Vector3(0.0, 0.90, -0.40)
+	_basket_visual.visible = false
+	_player.add_child(_basket_visual)
+	var basket_material := _solid_material(Color(0.47, 0.29, 0.14), 0.82)
+	_add_box_to(_basket_visual, "BasketBottom", Vector3(0.0, 0.0, 0.0), Vector3(0.38, 0.055, 0.27), basket_material, false)
+	for side in [-1.0, 1.0]:
+		_add_box_to(_basket_visual, "BasketSide_%d" % int(side), Vector3(side * 0.18, 0.13, 0.0), Vector3(0.035, 0.22, 0.27), basket_material, false)
+	for end in [-1.0, 1.0]:
+		_add_box_to(_basket_visual, "BasketEnd_%d" % int(end), Vector3(0.0, 0.13, end * 0.12), Vector3(0.38, 0.22, 0.035), basket_material, false)
+	var handle_material := _solid_material(Color(0.28, 0.18, 0.11), 0.76)
+	for side in [-1.0, 1.0]:
+		_add_box_to(_basket_visual, "BasketHandle_%d" % int(side), Vector3(side * 0.15, 0.27, 0.0), Vector3(0.035, 0.12, 0.035), handle_material, false)
+	_add_box_to(_basket_visual, "BasketHandleTop", Vector3(0.0, 0.33, 0.0), Vector3(0.33, 0.035, 0.035), handle_material, false)
+
+func _update_basket_visual() -> void:
+	if _basket_visual == null:
+		return
+	var count := _shopping_cart_count()
+	_basket_visual.visible = count > 0
+	_basket_visual.set_meta("basket_count", count)
+	for child in _basket_visual.get_children():
+		if child.name.begins_with("BasketItem_"):
+			_basket_visual.remove_child(child)
+			child.free()
+	var colors := [Color(0.78, 0.22, 0.15), Color(0.89, 0.69, 0.19), Color(0.20, 0.47, 0.30), Color(0.26, 0.48, 0.70)]
+	for index in range(mini(count, 5)):
+		var item_box := BoxMesh.new()
+		item_box.size = Vector3(0.085, 0.09, 0.075)
+		_add_npc_uniform_mesh(_basket_visual, "BasketItem_%d" % index, item_box, _solid_material(colors[index % colors.size()], 0.82), Vector3(-0.11 + float(index % 3) * 0.105, 0.11 + float(index / 3) * 0.075, -0.065 + float(index % 2) * 0.12))
+	if _shopping_button != null:
+		_shopping_button.text = "CESTA (%d)" % count
+
+func _build_shopping_ui(overlay: Control) -> void:
+	_shopping_button = Button.new()
+	_shopping_button.name = "ShoppingButton"
+	_shopping_button.text = "LOJA / CESTA (0)"
+	_shopping_button.anchor_left = 0.64
+	_shopping_button.anchor_right = 0.97
+	_shopping_button.anchor_top = 0.04
+	_shopping_button.anchor_bottom = 0.04
+	_shopping_button.offset_top = 0.0
+	_shopping_button.offset_bottom = 48.0
+	_shopping_button.add_theme_stylebox_override("normal", _panel_style(Color(0.10, 0.30, 0.24, 0.94)))
+	_shopping_button.add_theme_stylebox_override("pressed", _panel_style(Color(0.17, 0.42, 0.32, 0.98)))
+	_shopping_button.add_theme_color_override("font_color", Color(0.98, 0.95, 0.86))
+	_shopping_button.add_theme_font_size_override("font_size", 13)
+	_shopping_button.visible = false
+	_shopping_button.pressed.connect(_toggle_shopping_panel)
+	overlay.add_child(_shopping_button)
+
+	_shopping_panel = PanelContainer.new()
+	_shopping_panel.name = "ShoppingPanel"
+	_shopping_panel.anchor_left = 0.045
+	_shopping_panel.anchor_right = 0.955
+	_shopping_panel.anchor_top = 0.13
+	_shopping_panel.anchor_bottom = 0.88
+	_shopping_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.083, 0.98)))
+	_shopping_panel.visible = false
+	overlay.add_child(_shopping_panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	_shopping_panel.add_child(content)
+	var heading_row := HBoxContainer.new()
+	content.add_child(heading_row)
+	var heading := Label.new()
+	heading.text = "LOJA • CESTA • CAIXA"
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_theme_color_override("font_color", Color(0.98, 0.86, 0.56))
+	heading.add_theme_font_size_override("font_size", 18)
+	heading_row.add_child(heading)
+	var close_button := Button.new()
+	close_button.name = "CloseShoppingButton"
+	close_button.text = "VOLTAR"
+	close_button.custom_minimum_size = Vector2(82.0, 42.0)
+	close_button.pressed.connect(_close_shopping_panel)
+	heading_row.add_child(close_button)
+	_shopping_store_label = Label.new()
+	_shopping_store_label.name = "ShoppingStoreName"
+	_shopping_store_label.add_theme_color_override("font_color", Color(0.72, 0.84, 0.78))
+	content.add_child(_shopping_store_label)
+	var products_title := Label.new()
+	products_title.text = "PRODUTOS • TOQUE EM + PARA COLOCAR NA CESTA"
+	products_title.add_theme_color_override("font_color", Color(0.91, 0.92, 0.84))
+	products_title.add_theme_font_size_override("font_size", 12)
+	content.add_child(products_title)
+	var product_scroll := ScrollContainer.new()
+	product_scroll.name = "ShoppingProductsScroll"
+	product_scroll.custom_minimum_size = Vector2(0.0, 185.0)
+	product_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(product_scroll)
+	_shopping_products_list = VBoxContainer.new()
+	_shopping_products_list.name = "ShoppingProductsList"
+	_shopping_products_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	product_scroll.add_child(_shopping_products_list)
+	var cart_title := Label.new()
+	cart_title.text = "CESTA ATUAL"
+	cart_title.add_theme_color_override("font_color", Color(0.91, 0.92, 0.84))
+	cart_title.add_theme_font_size_override("font_size", 12)
+	content.add_child(cart_title)
+	var cart_scroll := ScrollContainer.new()
+	cart_scroll.name = "ShoppingCartScroll"
+	cart_scroll.custom_minimum_size = Vector2(0.0, 90.0)
+	content.add_child(cart_scroll)
+	_shopping_cart_list = VBoxContainer.new()
+	_shopping_cart_list.name = "ShoppingCartList"
+	_shopping_cart_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cart_scroll.add_child(_shopping_cart_list)
+	_shopping_inventory_label = Label.new()
+	_shopping_inventory_label.name = "PurchasedInventory"
+	_shopping_inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shopping_inventory_label.add_theme_color_override("font_color", Color(0.66, 0.80, 0.72))
+	_shopping_inventory_label.add_theme_font_size_override("font_size", 11)
+	content.add_child(_shopping_inventory_label)
+	_shopping_total_label = Label.new()
+	_shopping_total_label.name = "ShoppingTotal"
+	_shopping_total_label.add_theme_color_override("font_color", Color(0.98, 0.85, 0.54))
+	_shopping_total_label.add_theme_font_size_override("font_size", 15)
+	content.add_child(_shopping_total_label)
+	_shopping_feedback_label = Label.new()
+	_shopping_feedback_label.name = "ShoppingFeedback"
+	_shopping_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shopping_feedback_label.add_theme_color_override("font_color", Color(0.91, 0.93, 0.86))
+	_shopping_feedback_label.add_theme_font_size_override("font_size", 11)
+	content.add_child(_shopping_feedback_label)
+	_shopping_pay_button = Button.new()
+	_shopping_pay_button.name = "PayAtCheckoutButton"
+	_shopping_pay_button.text = "PAGAR NO CAIXA"
+	_shopping_pay_button.custom_minimum_size = Vector2(0.0, 48.0)
+	_shopping_pay_button.add_theme_stylebox_override("normal", _panel_style(Color(0.13, 0.39, 0.29, 1.0)))
+	_shopping_pay_button.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
+	_shopping_pay_button.pressed.connect(_on_shopping_pay_pressed)
+	content.add_child(_shopping_pay_button)
+	_refresh_shopping_ui()
+
+func _toggle_shopping_panel() -> void:
+	if _shopping_panel == null:
+		return
+	if _shopping_panel.visible:
+		_close_shopping_panel()
+		return
+	_selected_store = _get_nearest_store()
+	_shopping_panel.visible = true
+	if _player != null:
+		_player.velocity = Vector3.ZERO
+		_player.call("set_interaction_locked", true)
+	if _hud_joystick != null:
+		_hud_joystick.set("value", Vector2.ZERO)
+	if _context_button != null:
+		_context_button.visible = false
+	_shopping_feedback_label.text = "Escolha os produtos e leve a cesta até um caixa."
+	_refresh_shopping_ui()
+
+func _close_shopping_panel() -> void:
+	if _shopping_panel != null:
+		_shopping_panel.visible = false
+	if _player != null and _game_started:
+		_player.call("set_interaction_locked", false)
+	_update_contextual_interaction()
+
+func _refresh_shopping_ui() -> void:
+	if _shopping_products_list == null:
+		return
+	for child in _shopping_products_list.get_children():
+		_shopping_products_list.remove_child(child)
+		child.free()
+	for child in _shopping_cart_list.get_children():
+		_shopping_cart_list.remove_child(child)
+		child.free()
+	var kind := String(_selected_store.get_meta("store_kind", "")) if is_instance_valid(_selected_store) else ""
+	if _shopping_store_label != null:
+		_shopping_store_label.text = _get_store_title(_selected_store) if not kind.is_empty() else "Aproxime-se de uma loja para ver seus produtos e preços."
+	var catalog := _get_store_catalog(kind)
+	if catalog.is_empty():
+		var empty_products := Label.new()
+		empty_products.text = "Nenhum catálogo próximo. A cesta e o inventário continuam disponíveis."
+		empty_products.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_shopping_products_list.add_child(empty_products)
+	else:
+		for item in catalog:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			_shopping_products_list.add_child(row)
+			var description := Label.new()
+			description.text = "%s\n%s" % [String(item["name"]), _format_currency(int(item["price"]))]
+			description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			description.add_theme_color_override("font_color", Color(0.92, 0.92, 0.86))
+			row.add_child(description)
+			var add_button := Button.new()
+			add_button.text = "+ ADICIONAR"
+			add_button.custom_minimum_size = Vector2(104.0, 46.0)
+			add_button.pressed.connect(_add_product_to_cart.bind(kind, String(item["id"])))
+			row.add_child(add_button)
+	if _shopping_cart.is_empty():
+		var empty_cart := Label.new()
+		empty_cart.text = "Cesta vazia."
+		_shopping_cart_list.add_child(empty_cart)
+	else:
+		for key in _shopping_cart:
+			var item := _get_item_by_key(String(key))
+			if item.is_empty():
+				continue
+			var quantity := int(_shopping_cart[key])
+			var row := HBoxContainer.new()
+			_shopping_cart_list.add_child(row)
+			var description := Label.new()
+			description.text = "%d × %s  •  %s" % [quantity, String(item["name"]), _format_currency(int(item["price"]) * quantity)]
+			description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			description.add_theme_color_override("font_color", Color(0.93, 0.92, 0.84))
+			row.add_child(description)
+			var remove_button := Button.new()
+			remove_button.text = "−1"
+			remove_button.custom_minimum_size = Vector2(54.0, 42.0)
+			remove_button.pressed.connect(_remove_one_from_cart.bind(String(key)))
+			row.add_child(remove_button)
+	var inventory_lines: Array[String] = []
+	for key in _player_inventory:
+		var item := _get_item_by_key(String(key))
+		if not item.is_empty() and int(_player_inventory[key]) > 0:
+			inventory_lines.append("%d× %s" % [int(_player_inventory[key]), String(item["name"])])
+	if _shopping_inventory_label != null:
+		_shopping_inventory_label.text = "INVENTÁRIO: " + (", ".join(inventory_lines) if not inventory_lines.is_empty() else "vazio")
+	if _shopping_total_label != null:
+		_shopping_total_label.text = "TOTAL DA CESTA: %s" % _format_currency(_shopping_cart_total())
+	if _shopping_pay_button != null:
+		var at_checkout := _get_nearest_checkout_store() != null
+		_shopping_pay_button.disabled = _shopping_cart.is_empty() or not at_checkout
+		_shopping_pay_button.text = "PAGAR NO CAIXA" if at_checkout else "VÁ ATÉ O CAIXA PARA PAGAR"
+	if _shopping_button != null:
+		_shopping_button.text = "LOJA / CESTA (%d)" % _shopping_cart_count()
 
 func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
@@ -2343,6 +2794,7 @@ func _build_hud() -> void:
 	_dialogue_options.name = "HotelDialogueOptions"
 	_dialogue_options.add_theme_constant_override("separation", 7)
 	dialogue_content.add_child(_dialogue_options)
+	_build_shopping_ui(overlay)
 	_build_character_selection(overlay)
 
 func _build_character_selection(overlay: Control) -> void:
@@ -2481,6 +2933,7 @@ func _start_game_from_selection() -> void:
 	_hud_joystick.visible = true
 	_hud_sprint_button.visible = true
 	_hud_help_label.visible = true
+	_shopping_button.visible = true
 	_game_started = true
 
 func _set_sprint(active: bool) -> void:
@@ -2499,6 +2952,8 @@ func _load_economy_profile() -> void:
 	_hotel_room_rented = bool(profile.get_value("economy", "room_rented", false))
 	var stored_cooldowns: Variant = profile.get_value("economy", "work_cooldowns", {})
 	_work_cooldowns = stored_cooldowns if stored_cooldowns is Dictionary else {}
+	var stored_inventory: Variant = profile.get_value("inventory", "items", {})
+	_player_inventory = stored_inventory if stored_inventory is Dictionary else {}
 
 func _save_economy_profile() -> void:
 	var profile := ConfigFile.new()
@@ -2507,6 +2962,7 @@ func _save_economy_profile() -> void:
 	profile.set_value("economy", "experience", _player_experience)
 	profile.set_value("economy", "room_rented", _hotel_room_rented)
 	profile.set_value("economy", "work_cooldowns", _work_cooldowns)
+	profile.set_value("inventory", "items", _player_inventory)
 	var error := profile.save(_profile_save_path)
 	if error != OK:
 		push_warning("Não foi possível salvar o progresso local: " + error_string(error))

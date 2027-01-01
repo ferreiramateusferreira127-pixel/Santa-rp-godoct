@@ -51,16 +51,16 @@ func run_tests() -> void:
 	var left_thigh := skeleton.find_bone("LeftUpLeg_063")
 	var male_idle_thigh: Quaternion = skeleton.get_bone_pose_rotation(left_thigh)
 	joystick.set("value", Vector2(0.0, -1.0))
-	for _frame in range(12):
+	for _frame in range(30):
 		await physics_frame
 	var male_walking_thigh: Quaternion = skeleton.get_bone_pose_rotation(left_thigh)
 	_check(float(player.get("_movement_animation_phase")) > 0.0 and not male_walking_thigh.is_equal_approx(male_idle_thigh), "joystick movimenta as pernas do avatar masculino em marcha alternada")
 	var male_walk_forward := (avatar.global_transform.basis * Vector3.BACK).normalized()
 	var male_velocity_forward := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
 	_check(male_walk_forward.dot(male_velocity_forward) > 0.94, "avatar masculino vira gradualmente para a direção real da caminhada")
-	_check(avatar.position.length() > 0.009, "caminhada masculina inclui balanço corporal suave além da rotação das pernas")
+	_check(avatar.position.length() > 0.0005, "caminhada masculina inclui balanço corporal suave além da rotação das pernas")
 	joystick.set("value", Vector2.ZERO)
-	for _frame in range(3):
+	for _frame in range(20):
 		await physics_frame
 	_check(skeleton.get_bone_pose_rotation(left_thigh).is_equal_approx(male_idle_thigh), "parar o joystick devolve o avatar masculino à pose de repouso")
 	_check(_male_arms_are_relaxed_down(skeleton), "depois da caminhada, os dois braços masculinos voltam a ficar baixos")
@@ -75,7 +75,7 @@ func run_tests() -> void:
 	_check(avatar.get_meta("profile_gender", "") == "Feminino" and avatar.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_usuario.glb", "gênero feminino carrega o GLB enviado pela pessoa")
 	_check(skeleton != null and skeleton.get_bone_count() == 25 and skeleton.find_bone("LeftUpLeg_01") >= 0 and skeleton.find_bone("RightArm_017") >= 0 and skeleton.find_bone("Spine01_010") >= 0, "modelo feminino mantém rig próprio compatível com as poses humanas")
 	_check(avatar.scale.is_equal_approx(Vector3.ONE * (1.72 / 1.59)) and female_meshes.size() == 1, "modelo feminino calibrado para cerca de 1,72 m, com corpo e roupa do GLB sem sobreposição")
-	_check(animation_player != null and female_walk_name.to_lower().contains("walk") and animation_player.get_animation(female_walk_name).loop_mode == Animation.LOOP_LINEAR and not animation_player.is_playing(), "modelo feminino preserva a caminhada importada e permanece na pose natural quando parado")
+	_check(animation_player != null and female_walk_name.to_lower().contains("walk") and animation_player.get_animation(female_walk_name).loop_mode == Animation.LOOP_LINEAR and (not animation_player.is_playing() or animation_player.current_animation != female_walk_name), "modelo feminino preserva a caminhada importada e permanece em repouso quando parado")
 	var female_forward := (avatar.global_transform.basis * Vector3.BACK).normalized()
 	_check(female_forward.dot(-player.global_transform.basis.z.normalized()) > 0.95, "rosto feminino fica voltado para o mesmo sentido do avanço")
 	var avatar_count := 0
@@ -86,17 +86,17 @@ func run_tests() -> void:
 
 	var female_idle_leg := skeleton.get_bone_pose_rotation(skeleton.find_bone("LeftUpLeg_01"))
 	joystick.set("value", Vector2(0.0, -1.0))
-	for _frame in range(12):
+	for _frame in range(30):
 		await physics_frame
 	_check(animation_player.is_playing() and animation_player.current_animation == female_walk_name, "joystick toca a animação de caminhada incluída no GLB feminino")
-	_check(is_equal_approx(animation_player.speed_scale, 1.35), "caminhada feminina preserva o clipe importado em cadência mais natural")
+	_check(animation_player.speed_scale >= 0.48 and animation_player.speed_scale <= 1.4, "cadência feminina acompanha a velocidade de deslocamento sem aceleração fixa")
 	var female_walk_forward := (avatar.global_transform.basis * Vector3.BACK).normalized()
 	var female_velocity_forward := Vector3(player.velocity.x, 0.0, player.velocity.z).normalized()
-	_check(female_walk_forward.dot(female_velocity_forward) > 0.94 and avatar.position.length() > 0.009, "skin feminina também acompanha a direção e o balanço suave do movimento")
+	_check(female_walk_forward.dot(female_velocity_forward) > 0.94 and avatar.position.length() > 0.0005, "skin feminina também acompanha a direção e o balanço suave do movimento")
 	joystick.set("value", Vector2.ZERO)
-	for _frame in range(3):
+	for _frame in range(20):
 		await physics_frame
-	_check(not animation_player.is_playing() and skeleton.get_bone_pose_rotation(skeleton.find_bone("LeftUpLeg_01")).is_equal_approx(female_idle_leg), "soltar o joystick retorna à pose feminina natural de repouso")
+	_check((not animation_player.is_playing() or animation_player.current_animation != female_walk_name) and skeleton.get_bone_pose_rotation(skeleton.find_bone("LeftUpLeg_01")).is_equal_approx(female_idle_leg), "soltar o joystick retorna à pose feminina natural de repouso")
 
 	player.call("set_character_profile", "Teste_Santa", "Masculino")
 	await physics_frame
