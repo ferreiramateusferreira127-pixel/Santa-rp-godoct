@@ -14,6 +14,7 @@ func run_tests() -> void:
 
 	var player := lobby.get_node_or_null("Player") as CharacterBody3D
 	var selection := lobby.get_node_or_null("HUD/Overlay/CharacterSelection") as Control
+	var economy_panel := lobby.get_node_or_null("HUD/Overlay/EconomyPanel") as PanelContainer
 	var name_input := selection.find_child("CharacterNameInput", true, false) as LineEdit
 	var female_option := selection.find_child("GenderOptionFeminino", true, false) as Button
 	var joystick := lobby.get_node_or_null("HUD/Overlay/Joystick") as Control
@@ -46,6 +47,11 @@ func run_tests() -> void:
 		var female_walk_name := String(player.get("_avatar_walk_animation_name")) if player != null else ""
 		var female_meshes := female_visuals.find_children("*", "MeshInstance3D", true, false) if female_visuals != null else []
 		_check(selection != null and not selection.visible and joystick != null and joystick.visible and (lobby.get_node("HUD/Overlay/SprintButton") as Button).visible, "JOGAR libera o HUD e os controles de movimento")
+		var money_hud := economy_panel.find_child("MoneyValue", true, false) as Label if economy_panel != null else null
+		var level_hud := economy_panel.find_child("LevelValue", true, false) as Label if economy_panel != null else null
+		var experience_hud := economy_panel.find_child("ExperienceValue", true, false) as Label if economy_panel != null else null
+		var experience_bar := economy_panel.find_child("ExperienceBar", true, false) as ProgressBar if economy_panel != null else null
+		_check(economy_panel != null and economy_panel.visible and money_hud != null and money_hud.text == "R$ 1.000" and level_hud != null and level_hud.text == "LEVEL 1" and experience_hud != null and experience_hud.text.contains("0 / 100 XP") and experience_bar != null, "HUD no alto à esquerda mostra dinheiro, level e progresso de XP")
 		_check(female_visuals != null and female_visuals.get_meta("profile_gender", "") == "Feminino" and female_visuals.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_usuario.glb", "seleção feminina carrega o arquivo enviado, sem acessórios sobre o avatar masculino")
 		_check(female_skeleton != null and female_skeleton.get_bone_count() == 25 and female_skeleton.find_bone("LeftUpLeg_01") >= 0 and female_skeleton.find_bone("RightArm_017") >= 0 and female_meshes.size() == 1, "modelo feminino tem corpo/rig independentes e malha sem sobreposição")
 		_check(female_animation != null and female_walk_name.to_lower().contains("walk") and female_animation.has_animation(female_walk_name) and not female_animation.is_playing(), "modelo feminino mantém a caminhada embutida e repousa naturalmente sem andar parado")
@@ -123,7 +129,7 @@ func run_tests() -> void:
 	var hotel_voice := receptionist.get_node_or_null("HotelReceptionistVoice") as AudioStreamPlayer3D if receptionist != null else null
 	_check(hotel_voice != null and hotel_voice.stream != null and hotel_voice.max_distance >= 18.0 and receptionist.get_node_or_null("ReceptionistGreetingSubtitle") is Label3D, "NPC tem voz 3D audível e legenda sincronizada")
 	var ana_avatar := receptionist.get_node_or_null("ReceptionistAvatar") as Node3D if receptionist != null else null
-	_check(ana_avatar != null and ana_avatar.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_usuario.glb" and ana_avatar.find_children("*", "MeshInstance3D", true, false).size() == 1 and receptionist.get_node_or_null("ReceptionistAvatar/AnaStyleHairCap") == null, "Ana usa o modelo feminino enviado sem cabelo ou roupa falsa sobrepostos, mantendo a voz")
+	_check(ana_avatar != null and ana_avatar.get_meta("model_resource", "") == "res://assets/modelos/avatar_feminino_usuario.glb" and ana_avatar.get_node_or_null("JobUniformTop") is MeshInstance3D and ana_avatar.get_node_or_null("ReceptionScarf") is MeshInstance3D and ana_avatar.find_child("NameBadgeText", true, false) == null and ana_avatar.find_child("NameBadgePlate", true, false) == null, "Ana usa roupa de recepcionista sem crachá e mantém o modelo feminino enviado")
 	var viewport: Viewport = lobby.get_viewport()
 	var original_viewport_size: Vector2i = viewport.size
 	viewport.size = Vector2i(320, 720)
@@ -135,47 +141,47 @@ func run_tests() -> void:
 	await process_frame
 	_check(lobby.get_node_or_null("BackPlazaBuildingCollision_Building_01") is StaticBody3D and lobby.get_node_or_null("BackPlazaBuildingCollision_Building_02") is StaticBody3D, "os dois edifícios ao fundo agora bloqueiam a passagem")
 	var manager_paths := ["ModasSantaAurora/BoutiqueManager", "ArmariaSantaAurora/ArmoryManager", "MercadoSantaAurora/MarketManager", "FarmaciaSantaAurora/PharmacyManager", "OficinaSantaAurora/WorkshopManager"]
-	var managers_have_proportional_models_and_badges := true
-	var manager_badge_colors: Array[Color] = []
+	var managers_have_job_uniforms_without_badges := true
+	var manager_uniform_styles := {}
 	for manager_path in manager_paths:
 		var manager := lobby.get_node_or_null(manager_path) as Node3D
-		var badge := manager.find_child("NameBadgeText", true, false) as Label3D if manager != null else null
 		var manager_avatar := manager.get_node_or_null("EmployeeAvatar") as Node3D if manager != null else null
 		var source_model := String(manager_avatar.get_meta("model_resource", "")) if manager_avatar != null else ""
-		var badge_plate := manager.find_child("NameBadgePlate", true, false) as MeshInstance3D if manager != null else null
-		if manager_avatar == null or source_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or badge == null or badge.text.is_empty() or manager.find_child("UniformJacket", true, false) != null or manager.find_child("FeminineBlouse", true, false) != null:
-			managers_have_proportional_models_and_badges = false
+		var style := String(manager.get_meta("uniform_style", "")) if manager != null else ""
+		if manager_avatar == null or source_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or manager_avatar.get_node_or_null("JobUniformTop") == null or manager.find_child("NameBadgeText", true, false) != null or manager.find_child("NameBadgePlate", true, false) != null or style not in ["boutique", "security", "cashier", "pharmacist", "mechanic"]:
+			managers_have_job_uniforms_without_badges = false
+		manager_uniform_styles[style] = true
 		if source_model.ends_with("avatar_masculino_usuario.glb") and not _male_npc_arms_are_down(manager_avatar):
-			managers_have_proportional_models_and_badges = false
-		if badge_plate != null and badge_plate.material_override is StandardMaterial3D:
-			manager_badge_colors.append((badge_plate.material_override as StandardMaterial3D).albedo_color)
-	var distinct_badge_colors := {}
-	for badge_color in manager_badge_colors:
-		distinct_badge_colors[badge_color.to_html()] = true
-	_check(managers_have_proportional_models_and_badges and manager_badge_colors.size() == 5 and distinct_badge_colors.size() >= 3, "cinco lojas têm gerentes com modelos proporcionais e crachás coloridos distintos")
+			managers_have_job_uniforms_without_badges = false
+	_check(managers_have_job_uniforms_without_badges and manager_uniform_styles.size() == 5, "cinco trabalhadores têm uniformes de funções diferentes, avatares proporcionais e nenhum crachá")
 	var attendants := restaurant.find_children("Attendant_*", "Node3D", true, false) if restaurant != null else []
 	var chefs := restaurant.find_children("Chef_*", "Node3D", true, false) if restaurant != null else []
 	_check(attendants.size() == 2 and chefs.size() == 6, "BurgerPiz recebe exatamente dois atendentes e seis cozinheiros")
-	var staff_badges_present := true
+	var staff_have_no_badges := true
 	var staff_are_nonblocking := true
 	var staff_models_valid := true
 	var staff_model_genders := {}
 	for staff in attendants + chefs:
 		var staff_node := staff as Node3D
-		if staff_node.find_child("NameBadgeText", true, false) == null:
-			staff_badges_present = false
+		if staff_node.find_child("NameBadgeText", true, false) != null or staff_node.find_child("NameBadgePlate", true, false) != null:
+			staff_have_no_badges = false
 		if not staff_node.find_children("*", "CollisionShape3D", true, false).is_empty():
 			staff_are_nonblocking = false
 		var staff_avatar := staff_node.get_node_or_null("EmployeeAvatar") as Node3D
 		var staff_model := String(staff_avatar.get_meta("model_resource", "")) if staff_avatar != null else ""
-		if staff_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or staff_avatar.find_child("UniformJacket", true, false) != null or staff_avatar.find_child("WorkApron", true, false) != null or staff_avatar.find_child("FeminineBlouse", true, false) != null:
+		var uniform_style := String(staff_node.get_meta("uniform_style", ""))
+		if staff_model not in ["res://assets/modelos/avatar_masculino_usuario.glb", "res://assets/modelos/avatar_feminino_usuario.glb"] or staff_avatar.get_node_or_null("JobUniformTop") == null or uniform_style not in ["attendant", "chef"]:
 			staff_models_valid = false
 		elif absf(staff_avatar.scale.y - (1.72 / 1.815 if staff_model.ends_with("avatar_masculino_usuario.glb") else 1.72 / 1.59)) > 0.01:
 			staff_models_valid = false
 		if staff_model.ends_with("avatar_masculino_usuario.glb") and not _male_npc_arms_are_down(staff_avatar):
 			staff_models_valid = false
 		staff_model_genders[staff_model] = true
-	_check(staff_badges_present and staff_are_nonblocking and staff_models_valid and staff_model_genders.size() == 2, "atendentes e cozinheiros usam os dois modelos proporcionais enviados, sem sobreposições, com crachás e sem bloquear circulação")
+		if uniform_style == "chef" and staff_avatar.get_node_or_null("ChefToqueBand") == null:
+			staff_models_valid = false
+		if uniform_style == "attendant" and staff_avatar.get_node_or_null("ServiceCapBand") == null:
+			staff_models_valid = false
+	_check(staff_have_no_badges and staff_are_nonblocking and staff_models_valid and staff_model_genders.size() == 2, "atendentes e cozinheiros vestem uniforme próprio, sem crachás/sobreposições e sem bloquear circulação")
 
 	var accessible_shops_are_complete := true
 	for building in [armory, market, pharmacy, workshop]:
@@ -335,7 +341,7 @@ func run_tests() -> void:
 	_check(dialogue_panel != null and dialogue_panel.visible and dialogue_options != null and dialogue_options.get_child_count() >= 3, "conversa abre as opções na tela do jogador")
 	if dialogue_options != null and dialogue_options.get_child_count() > 0:
 		var rent_button := dialogue_options.get_child(0) as Button
-		_check(rent_button.text == "Quero alugar um quarto", "opção de alugar um quarto aparece no diálogo")
+		_check(rent_button.text.begins_with("Alugar um quarto") and rent_button.text.contains("R$ 250"), "opção de alugar um quarto exibe o valor de R$ 250 no diálogo")
 		rent_button.pressed.emit()
 	_check(bool(lobby.get("_hotel_room_rented")) and (lobby.get("_dialogue_message") as Label).text.contains("reservado"), "aluguel local mostra confirmação visual de reserva")
 	lobby.call("_close_hotel_dialogue")

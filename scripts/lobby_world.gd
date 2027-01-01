@@ -16,6 +16,10 @@ const FEMALE_NPC_AVATAR_SCENE: PackedScene = preload("res://assets/modelos/avata
 const NPC_AVATAR_HEIGHT := 1.72
 const MALE_NPC_MODEL_HEIGHT := 1.815
 const FEMALE_NPC_MODEL_HEIGHT := 1.59
+const ECONOMY_DEFAULT_MONEY := 1000
+const ROOM_RENTAL_COST := 250
+const EMPLOYEE_SHIFT_COOLDOWN_SECONDS := 900
+const ECONOMY_PROFILE_PATH := "user://santa_rp_profile.cfg"
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -104,6 +108,17 @@ var _selected_gender := "Masculino"
 var _hud_joystick: Control
 var _hud_sprint_button: Button
 var _hud_help_label: Label
+var _economy_panel: PanelContainer
+var _economy_money_label: Label
+var _economy_level_label: Label
+var _economy_xp_label: Label
+var _economy_xp_bar: ProgressBar
+var _economy_feedback_label: Label
+var _profile_save_path := ECONOMY_PROFILE_PATH
+var _player_money := ECONOMY_DEFAULT_MONEY
+var _player_level := 1
+var _player_experience := 0
+var _work_cooldowns: Dictionary = {}
 var _game_started := false
 var _receptionist_area: Area3D
 var _hotel_greeting_player: AudioStreamPlayer3D
@@ -149,6 +164,7 @@ func _physics_process(delta: float) -> void:
 		_update_playground_activity(delta)
 
 func _ready() -> void:
+	_load_economy_profile()
 	_build_materials()
 	_build_environment()
 	_build_ground_and_street()
@@ -596,18 +612,18 @@ func _place_shops() -> void:
 
 func _add_store_managers() -> void:
 	var managers := [
-		{"store": "ModasSantaAurora", "node": "BoutiqueManager", "name": "Daniela", "color": Color(0.45, 0.13, 0.24), "style": "female_manager", "gender": "Feminino", "position": Vector3(0.0, 0.05, -3.65)},
-		{"store": "ArmariaSantaAurora", "node": "ArmoryManager", "name": "Ricardo", "color": Color(0.17, 0.24, 0.30), "style": "manager", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
-		{"store": "MercadoSantaAurora", "node": "MarketManager", "name": "Valdir", "color": Color(0.16, 0.35, 0.23), "style": "manager", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
-		{"store": "FarmaciaSantaAurora", "node": "PharmacyManager", "name": "Bianca", "color": Color(0.13, 0.39, 0.43), "style": "female_manager", "gender": "Feminino", "position": Vector3(0.0, 0.05, -2.0)},
-		{"store": "OficinaSantaAurora", "node": "WorkshopManager", "name": "César", "color": Color(0.44, 0.25, 0.12), "style": "manager", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "ModasSantaAurora", "node": "BoutiqueManager", "name": "Daniela", "job": "GERENTE DE MODA", "color": Color(0.39, 0.10, 0.19), "style": "boutique", "gender": "Feminino", "position": Vector3(0.0, 0.05, -3.65)},
+		{"store": "ArmariaSantaAurora", "node": "ArmoryManager", "name": "Ricardo", "job": "ATENDENTE DA ARMARIA", "color": Color(0.13, 0.21, 0.30), "style": "security", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "MercadoSantaAurora", "node": "MarketManager", "name": "Valdir", "job": "CAIXA DO MERCADO", "color": Color(0.13, 0.34, 0.22), "style": "cashier", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "FarmaciaSantaAurora", "node": "PharmacyManager", "name": "Bianca", "job": "FARMACÊUTICA", "color": Color(0.78, 0.84, 0.78), "style": "pharmacist", "gender": "Feminino", "position": Vector3(0.0, 0.05, -2.0)},
+		{"store": "OficinaSantaAurora", "node": "WorkshopManager", "name": "César", "job": "MECÂNICO", "color": Color(0.22, 0.30, 0.34), "style": "mechanic", "gender": "Masculino", "position": Vector3(0.0, 0.05, -2.0)},
 	]
 	for data in managers:
 		var store := get_node_or_null(String(data["store"])) as Node3D
 		if store == null:
 			push_warning("Loja ausente para NPC gerente: " + String(data["store"]))
 			continue
-		_spawn_workplace_npc(store, String(data["node"]), String(data["name"]), "GERENTE", data["position"], data["color"], String(data["style"]), String(data["gender"]))
+		_spawn_workplace_npc(store, String(data["node"]), String(data["name"]), String(data["job"]), data["position"], data["color"], String(data["style"]), String(data["gender"]))
 
 func _add_burgerpiz_employees(restaurant: Node3D) -> void:
 	var attendants := [
@@ -631,11 +647,16 @@ func _spawn_workplace_npc(parent: Node3D, node_name: String, employee_name: Stri
 	var employee := Node3D.new()
 	employee.name = node_name
 	employee.position = at
+	employee.add_to_group("workplace_employees")
 	employee.set_meta("employee_name", employee_name)
 	employee.set_meta("job_title", job_title)
 	employee.set_meta("uniform_style", style)
 	employee.set_meta("employee_gender", gender)
 	employee.set_meta("employee_color", uniform_color)
+	employee.set_meta("work_key", parent.name + "/" + node_name)
+	var rewards := _get_job_reward(style)
+	employee.set_meta("shift_money_reward", rewards.x)
+	employee.set_meta("shift_xp_reward", rewards.y)
 	parent.add_child(employee)
 	var is_feminine := gender == "Feminino"
 	var avatar_scene := FEMALE_NPC_AVATAR_SCENE if is_feminine else MALE_NPC_AVATAR_SCENE
@@ -648,7 +669,7 @@ func _spawn_workplace_npc(parent: Node3D, node_name: String, employee_name: Stri
 	employee.add_child(avatar)
 	if not is_feminine:
 		_relax_male_npc_pose(avatar)
-	_add_employee_badge(avatar, employee_name, uniform_color)
+	_add_job_uniform(avatar, style, uniform_color)
 	var name_tag := Label3D.new()
 	name_tag.name = "EmployeeNameTag"
 	name_tag.text = employee_name + "\n" + job_title
@@ -662,6 +683,18 @@ func _spawn_workplace_npc(parent: Node3D, node_name: String, employee_name: Stri
 	employee.add_child(name_tag)
 	return employee
 
+func _get_job_reward(style: String) -> Vector2i:
+	var rewards := {
+		"boutique": Vector2i(150, 35),
+		"security": Vector2i(180, 40),
+		"cashier": Vector2i(120, 25),
+		"pharmacist": Vector2i(160, 35),
+		"mechanic": Vector2i(200, 45),
+		"attendant": Vector2i(100, 20),
+		"chef": Vector2i(130, 25)
+	}
+	return rewards.get(style, Vector2i(100, 20))
+
 func _relax_male_npc_pose(avatar: Node3D) -> void:
 	var skeleton := avatar.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton == null:
@@ -674,74 +707,89 @@ func _relax_male_npc_pose(avatar: Node3D) -> void:
 		skeleton.set_bone_pose_rotation(bone_index, skeleton.get_bone_pose_rotation(bone_index) * Quaternion(Vector3.RIGHT, deg_to_rad(70.0 * direction)))
 	skeleton.force_update_all_bone_transforms()
 
-func _add_uniform_to_npc(avatar: Node3D, employee_name: String, job_title: String, uniform_color: Color, style: String) -> void:
+func _add_job_uniform(avatar: Node3D, style: String, uniform_color: Color) -> void:
+	_recolor_imported_uniform(avatar, uniform_color)
 	var shirt := CapsuleMesh.new()
-	shirt.radius = 0.17
-	shirt.height = 0.44
-	shirt.radial_segments = 12
-	_add_npc_uniform_mesh(avatar, "UniformJacket", shirt, _solid_material(uniform_color, 0.86), Vector3(0.0, 0.61, 0.0), Vector3(0.75, 1.0, 1.08))
-	if style == "manager":
-		var tie := BoxMesh.new()
-		tie.size = Vector3(0.035, 0.23, 0.055)
-		_add_npc_uniform_mesh(avatar, "ManagerTie", tie, _solid_material(Color(0.83, 0.70, 0.43), 0.6), Vector3(0.13, 0.62, 0.0), Vector3.ONE)
-	else:
-		var apron := BoxMesh.new()
-		apron.size = Vector3(0.035, 0.40, 0.28)
-		var apron_color := Color(0.15, 0.19, 0.18) if style == "chef" else Color(0.29, 0.23, 0.17)
-		_add_npc_uniform_mesh(avatar, "WorkApron", apron, _solid_material(apron_color, 0.91), Vector3(0.145, 0.51, 0.0), Vector3.ONE)
-		if style == "chef":
-			var hat_base := CylinderMesh.new()
-			hat_base.top_radius = 0.115
-			hat_base.bottom_radius = 0.13
-			hat_base.height = 0.105
-			hat_base.radial_segments = 16
-			_add_npc_uniform_mesh(avatar, "ChefHatBand", hat_base, _solid_material(Color(0.92, 0.91, 0.86), 0.86), Vector3(0.0, 0.96, 0.0), Vector3.ONE)
-			var hat_top := SphereMesh.new()
-			hat_top.radius = 0.12
-			hat_top.height = 0.18
-			_add_npc_uniform_mesh(avatar, "ChefHatTop", hat_top, _solid_material(Color(0.97, 0.96, 0.92), 0.86), Vector3(0.0, 1.04, 0.0), Vector3(1.0, 0.8, 1.0))
-	_add_employee_badge(avatar, employee_name)
+	shirt.radius = 0.145
+	shirt.height = 0.42
+	shirt.radial_segments = 20
+	_add_npc_uniform_mesh(avatar, "JobUniformTop", shirt, _solid_material(uniform_color, 0.78), Vector3(0.0, 0.61, 0.0), Vector3(0.82, 1.0, 0.90))
+	match style:
+		"chef":
+			_add_work_apron(avatar, Color(0.14, 0.18, 0.18))
+			_add_work_hat(avatar, "ChefToque", Color(0.95, 0.94, 0.89), Color(0.84, 0.83, 0.77))
+		"attendant":
+			_add_work_apron(avatar, Color(0.20, 0.24, 0.23))
+			_add_work_hat(avatar, "ServiceCap", Color(0.13, 0.19, 0.20), uniform_color.darkened(0.18))
+		"cashier":
+			_add_work_apron(avatar, Color(0.15, 0.24, 0.18))
+		"pharmacist":
+			_add_work_apron(avatar, Color(0.92, 0.92, 0.86))
+			_add_uniform_edge(avatar, "PharmacyCoatTrim", Color(0.15, 0.43, 0.35))
+		"mechanic":
+			_add_work_apron(avatar, Color(0.18, 0.21, 0.22))
+			_add_uniform_edge(avatar, "MechanicReflectiveTrim", Color(0.93, 0.64, 0.18))
+			_add_work_hat(avatar, "MechanicCap", Color(0.18, 0.22, 0.24), Color(0.27, 0.34, 0.36))
+		"security":
+			_add_uniform_edge(avatar, "SecurityBelt", Color(0.07, 0.10, 0.13))
+		"boutique":
+			_add_uniform_edge(avatar, "BoutiqueWaistDetail", Color(0.77, 0.60, 0.34))
+		"reception":
+			_add_uniform_edge(avatar, "ReceptionScarf", Color(0.69, 0.52, 0.30))
 
-func _add_feminine_npc_style(avatar: Node3D, employee_name: String, blouse_color: Color, skirt_color: Color) -> void:
-	var hair_material := _solid_material(Color(0.12, 0.06, 0.035), 0.82)
-	var blouse_material := _solid_material(blouse_color, 0.88)
-	var skirt_material := _solid_material(skirt_color, 0.91)
-	var hair_cap := SphereMesh.new()
-	hair_cap.radius = 0.14
-	hair_cap.height = 0.27
-	_add_npc_uniform_mesh(avatar, "AnaStyleHairCap", hair_cap, hair_material, Vector3(0.0, 0.86, 0.0), Vector3(1.0, 1.0, 1.05))
-	for side in [-1.0, 1.0]:
-		var lock := CapsuleMesh.new()
-		lock.radius = 0.048
-		lock.height = 0.34
-		lock.radial_segments = 10
-		_add_npc_uniform_mesh(avatar, "LongHair_%d" % int(side), lock, hair_material, Vector3(0.0, 0.70, side * 0.105), Vector3.ONE)
-	var blouse := CapsuleMesh.new()
-	blouse.radius = 0.17
-	blouse.height = 0.42
-	blouse.radial_segments = 12
-	_add_npc_uniform_mesh(avatar, "FeminineBlouse", blouse, blouse_material, Vector3(0.0, 0.61, 0.0), Vector3(0.75, 1.0, 1.08))
-	var skirt := CylinderMesh.new()
-	skirt.top_radius = 0.14
-	skirt.bottom_radius = 0.23
-	skirt.height = 0.34
-	skirt.radial_segments = 16
-	_add_npc_uniform_mesh(avatar, "FeminineSkirt", skirt, skirt_material, Vector3(0.0, 0.39, 0.0), Vector3(0.8, 1.0, 1.0))
-	_add_employee_badge(avatar, employee_name)
+func _recolor_imported_uniform(avatar: Node3D, uniform_color: Color) -> void:
+	for mesh_item in avatar.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_item as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		var mesh_name := mesh_instance.mesh.resource_name.to_lower()
+		var part_color := uniform_color
+		if mesh_name.contains("outfit_bottom"):
+			part_color = uniform_color.darkened(0.48)
+		elif not mesh_name.contains("outfit_top"):
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+			var work_material := source_material.duplicate() as StandardMaterial3D if source_material != null else _solid_material(part_color, 0.78)
+			work_material.albedo_color = part_color
+			work_material.roughness = maxf(work_material.roughness, 0.72)
+			mesh_instance.set_surface_override_material(surface_index, work_material)
 
-func _add_employee_badge(avatar: Node3D, employee_name: String, badge_color: Color = Color(0.83, 0.68, 0.38)) -> void:
-	var plate := BoxMesh.new()
-	plate.size = Vector3(0.16, 0.085, 0.025)
-	_add_npc_uniform_mesh(avatar, "NameBadgePlate", plate, _solid_material(badge_color, 0.42), Vector3(0.16, 1.21, 0.17), Vector3.ONE)
-	var badge_text := Label3D.new()
-	badge_text.name = "NameBadgeText"
-	badge_text.text = employee_name.to_upper()
-	badge_text.font_size = 7
-	badge_text.pixel_size = 0.003
-	badge_text.position = Vector3(0.16, 1.21, 0.19)
-	badge_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	badge_text.modulate = Color(0.08, 0.11, 0.10)
-	avatar.add_child(badge_text)
+func _add_work_apron(avatar: Node3D, color: Color) -> void:
+	var apron := BoxMesh.new()
+	apron.size = Vector3(0.245, 0.34, 0.025)
+	_add_npc_uniform_mesh(avatar, "WorkApron", apron, _solid_material(color, 0.88), Vector3(0.0, 0.49, -0.145), Vector3(1.0, 1.0, 1.0))
+
+func _add_work_hat(avatar: Node3D, node_prefix: String, band_color: Color, crown_color: Color) -> void:
+	var band := CylinderMesh.new()
+	band.top_radius = 0.105
+	band.bottom_radius = 0.12
+	band.height = 0.07
+	band.radial_segments = 20
+	_add_npc_uniform_mesh(avatar, node_prefix + "Band", band, _solid_material(band_color, 0.78), Vector3(0.0, 0.965, 0.0))
+	var crown := SphereMesh.new()
+	crown.radius = 0.108
+	crown.height = 0.14
+	crown.radial_segments = 20
+	_add_npc_uniform_mesh(avatar, node_prefix + "Crown", crown, _solid_material(crown_color, 0.80), Vector3(0.0, 1.045, 0.0), Vector3(1.0, 0.72, 1.0))
+
+func _add_uniform_edge(avatar: Node3D, node_name: String, color: Color) -> void:
+	var edge := BoxMesh.new()
+	edge.size = Vector3(0.25, 0.035, 0.025)
+	var at := Vector3(0.0, 0.39, -0.15)
+	if node_name == "SecurityBelt":
+		edge.size = Vector3(0.30, 0.055, 0.20)
+		at = Vector3(0.0, 0.42, 0.0)
+	elif node_name == "MechanicReflectiveTrim":
+		edge.size = Vector3(0.27, 0.055, 0.035)
+		at = Vector3(0.0, 0.49, -0.13)
+	elif node_name == "PharmacyCoatTrim":
+		edge.size = Vector3(0.035, 0.25, 0.025)
+		at = Vector3(0.075, 0.62, -0.155)
+	elif node_name == "ReceptionScarf":
+		edge.size = Vector3(0.045, 0.20, 0.035)
+		at = Vector3(0.0, 0.65, -0.155)
+	_add_npc_uniform_mesh(avatar, node_name, edge, _solid_material(color, 0.76), at)
 
 func _add_npc_uniform_mesh(parent: Node3D, node_name: String, mesh: Mesh, material: Material, at: Vector3, mesh_scale: Vector3 = Vector3.ONE) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
@@ -847,6 +895,7 @@ func _build_hotel_reception() -> void:
 	avatar.set_meta("profile_gender", "Feminino")
 	avatar.set_meta("model_resource", "res://assets/modelos/avatar_feminino_usuario.glb")
 	receptionist.add_child(avatar)
+	_add_job_uniform(avatar, "reception", Color(0.12, 0.29, 0.33))
 	_hotel_subtitle = Label3D.new()
 	_hotel_subtitle.name = "ReceptionistGreetingSubtitle"
 	_hotel_subtitle.text = "Olá, seja muito bem-vindo ao Hotel Santa Aurora!\nEu sou a Ana, recepcionista."
@@ -907,6 +956,25 @@ func _get_nearest_playground_zone() -> Area3D:
 			nearest_distance = distance
 	return nearest
 
+func _get_nearest_workplace_employee(max_distance: float = 4.5) -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := max_distance
+	for worker_node in get_tree().get_nodes_in_group("workplace_employees"):
+		var worker := worker_node as Node3D
+		if worker == null or not is_instance_valid(worker):
+			continue
+		var distance := Vector3(_player.global_position.x - worker.global_position.x, 0.0, _player.global_position.z - worker.global_position.z).length()
+		if distance < nearest_distance:
+			nearest = worker
+			nearest_distance = distance
+	return nearest
+
+func _get_work_cooldown_remaining(employee: Node3D) -> int:
+	if employee == null:
+		return 0
+	var key := String(employee.get_meta("work_key", employee.name))
+	return maxi(0, int(_work_cooldowns.get(key, 0)) - int(Time.get_unix_time_from_system()))
+
 func _update_contextual_interaction() -> void:
 	if _context_button == null:
 		return
@@ -928,12 +996,23 @@ func _update_contextual_interaction() -> void:
 		_context_button.text = "BRINCAR"
 		_context_button.tooltip_text = "Brincar no " + String(nearest_zone.get_meta("display_name", "brinquedo"))
 		_context_button.visible = true
+		return
+	var nearest_employee := _get_nearest_workplace_employee()
+	if nearest_employee != null:
+		var remaining := _get_work_cooldown_remaining(nearest_employee)
+		var payout := int(nearest_employee.get_meta("shift_money_reward", 100))
+		_context_button.text = "TURNO DISPONÍVEL +R$ %d" % payout if remaining <= 0 else "PRÓXIMO TURNO %s" % _format_shift_time(remaining)
+		_context_button.tooltip_text = "Trabalhar como " + String(nearest_employee.get_meta("job_title", "funcionário")) + " e ganhar dinheiro e experiência"
+		_context_button.visible = true
 	elif hotel_distance <= 9.0:
 		_context_button.text = "FALAR COM ANA"
 		_context_button.tooltip_text = "Conversar com a recepcionista Ana"
 		_context_button.visible = true
 	else:
 		_context_button.visible = false
+
+func _format_shift_time(seconds: int) -> String:
+	return "%02d:%02d" % [seconds / 60, seconds % 60]
 
 func _on_context_button_pressed() -> void:
 	if not _active_activity.is_empty():
@@ -945,10 +1024,29 @@ func _on_context_button_pressed() -> void:
 	if nearest_zone != null:
 		var distance := _player.global_position.distance_to(nearest_zone.global_position)
 		if distance <= float(nearest_zone.get_meta("interaction_radius", 4.0)):
-			_start_playground_activity(nearest_zone)
-			return
+				_start_playground_activity(nearest_zone)
+				return
+	var nearest_employee := _get_nearest_workplace_employee()
+	if nearest_employee != null:
+		_claim_work_shift(nearest_employee)
+		return
 	if is_instance_valid(_receptionist_area) and _player.global_position.distance_to(_receptionist_area.global_position) <= 9.0:
 		_open_hotel_dialogue()
+
+func _claim_work_shift(employee: Node3D) -> bool:
+	if employee == null or not is_instance_valid(employee):
+		return false
+	if _get_work_cooldown_remaining(employee) > 0:
+		return false
+	var work_key := String(employee.get_meta("work_key", employee.name))
+	var payout := maxi(0, int(employee.get_meta("shift_money_reward", 100)))
+	var xp_reward := maxi(0, int(employee.get_meta("shift_xp_reward", 20)))
+	_work_cooldowns[work_key] = int(Time.get_unix_time_from_system()) + EMPLOYEE_SHIFT_COOLDOWN_SECONDS
+	_change_player_money(payout)
+	_add_player_experience(xp_reward)
+	_economy_feedback_label.text = "+%s  •  +%d XP" % [_format_currency(payout), xp_reward]
+	_save_economy_profile()
+	return true
 
 func _start_playground_activity(zone: Area3D) -> void:
 	_active_activity = String(zone.get_meta("activity_id", ""))
@@ -1200,7 +1298,7 @@ func _open_hotel_dialogue() -> void:
 	if _hotel_room_rented:
 		_dialogue_message.text = "Seu quarto 01 já está reservado. Tenha uma ótima estadia!"
 	else:
-		_add_dialogue_choice("Quero alugar um quarto", _on_rent_room_pressed)
+		_add_dialogue_choice("Alugar um quarto — R$ 250", _on_rent_room_pressed)
 		_add_dialogue_choice("Quero informações da cidade", _on_hotel_information_pressed)
 	_add_dialogue_choice("Fechar conversa", _close_hotel_dialogue)
 
@@ -1221,7 +1319,14 @@ func _add_dialogue_choice(caption: String, callback: Callable) -> void:
 	_dialogue_options.add_child(choice)
 
 func _on_rent_room_pressed() -> void:
+	if not _change_player_money(-ROOM_RENTAL_COST):
+		_dialogue_message.text = "O quarto custa R$ 250. Trabalhe em um estabelecimento para ganhar dinheiro e tente novamente."
+		_clear_dialogue_choices()
+		_add_dialogue_choice("Voltar às opções", _open_hotel_dialogue)
+		_add_dialogue_choice("Fechar", _close_hotel_dialogue)
+		return
 	_hotel_room_rented = true
+	_save_economy_profile()
 	_dialogue_message.text = "Pronto! O quarto 01 foi reservado para sua estadia. Boa visita à cidade!"
 	_clear_dialogue_choices()
 	_add_dialogue_choice("Fechar", _close_hotel_dialogue)
@@ -2084,6 +2189,61 @@ func _build_hud() -> void:
 	subtitle.add_theme_font_size_override("font_size", 12)
 	header_content.add_child(subtitle)
 
+	_economy_panel = PanelContainer.new()
+	_economy_panel.name = "EconomyPanel"
+	_economy_panel.anchor_left = 0.035
+	_economy_panel.anchor_top = 0.04
+	_economy_panel.offset_top = 98.0
+	_economy_panel.offset_right = 252.0
+	_economy_panel.offset_bottom = 219.0
+	_economy_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.083, 0.92)))
+	_economy_panel.visible = false
+	overlay.add_child(_economy_panel)
+	var economy_content := VBoxContainer.new()
+	economy_content.add_theme_constant_override("separation", 3)
+	_economy_panel.add_child(economy_content)
+	var economy_heading := Label.new()
+	economy_heading.text = "PROGRESSO DO PERSONAGEM"
+	economy_heading.add_theme_color_override("font_color", Color(0.60, 0.77, 0.71))
+	economy_heading.add_theme_font_size_override("font_size", 11)
+	economy_content.add_child(economy_heading)
+	var stats_row := HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 10)
+	economy_content.add_child(stats_row)
+	_economy_level_label = Label.new()
+	_economy_level_label.name = "LevelValue"
+	_economy_level_label.add_theme_color_override("font_color", Color(0.98, 0.84, 0.49))
+	_economy_level_label.add_theme_font_size_override("font_size", 17)
+	stats_row.add_child(_economy_level_label)
+	_economy_money_label = Label.new()
+	_economy_money_label.name = "MoneyValue"
+	_economy_money_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_economy_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_economy_money_label.add_theme_color_override("font_color", Color(0.56, 0.91, 0.64))
+	_economy_money_label.add_theme_font_size_override("font_size", 17)
+	stats_row.add_child(_economy_money_label)
+	_economy_xp_label = Label.new()
+	_economy_xp_label.name = "ExperienceValue"
+	_economy_xp_label.add_theme_color_override("font_color", Color(0.84, 0.87, 0.82))
+	_economy_xp_label.add_theme_font_size_override("font_size", 12)
+	economy_content.add_child(_economy_xp_label)
+	_economy_xp_bar = ProgressBar.new()
+	_economy_xp_bar.name = "ExperienceBar"
+	_economy_xp_bar.custom_minimum_size = Vector2(0.0, 9.0)
+	_economy_xp_bar.show_percentage = false
+	_economy_xp_bar.add_theme_stylebox_override("background", _panel_style(Color(0.10, 0.15, 0.15, 1.0)))
+	var xp_fill := StyleBoxFlat.new()
+	xp_fill.bg_color = Color(0.32, 0.76, 0.59)
+	xp_fill.set_corner_radius_all(4)
+	_economy_xp_bar.add_theme_stylebox_override("fill", xp_fill)
+	economy_content.add_child(_economy_xp_bar)
+	_economy_feedback_label = Label.new()
+	_economy_feedback_label.name = "EconomyFeedback"
+	_economy_feedback_label.add_theme_color_override("font_color", Color(0.96, 0.86, 0.58))
+	_economy_feedback_label.add_theme_font_size_override("font_size", 11)
+	economy_content.add_child(_economy_feedback_label)
+	_refresh_economy_hud()
+
 	var help := Label.new()
 	help.name = "ControlHelp"
 	help.anchor_left = 0.5
@@ -2317,6 +2477,7 @@ func _start_game_from_selection() -> void:
 	_player.call("set_character_profile", chosen_name, _selected_gender)
 	_player.call("set_interaction_locked", false)
 	_character_selection.visible = false
+	_economy_panel.visible = true
 	_hud_joystick.visible = true
 	_hud_sprint_button.visible = true
 	_hud_help_label.visible = true
@@ -2327,6 +2488,73 @@ func _set_sprint(active: bool) -> void:
 		Input.action_press("sprint")
 	else:
 		Input.action_release("sprint")
+
+func _load_economy_profile() -> void:
+	var profile := ConfigFile.new()
+	if profile.load(_profile_save_path) != OK:
+		return
+	_player_money = maxi(0, int(profile.get_value("economy", "money", ECONOMY_DEFAULT_MONEY)))
+	_player_level = maxi(1, int(profile.get_value("economy", "level", 1)))
+	_player_experience = maxi(0, int(profile.get_value("economy", "experience", 0)))
+	_hotel_room_rented = bool(profile.get_value("economy", "room_rented", false))
+	var stored_cooldowns: Variant = profile.get_value("economy", "work_cooldowns", {})
+	_work_cooldowns = stored_cooldowns if stored_cooldowns is Dictionary else {}
+
+func _save_economy_profile() -> void:
+	var profile := ConfigFile.new()
+	profile.set_value("economy", "money", _player_money)
+	profile.set_value("economy", "level", _player_level)
+	profile.set_value("economy", "experience", _player_experience)
+	profile.set_value("economy", "room_rented", _hotel_room_rented)
+	profile.set_value("economy", "work_cooldowns", _work_cooldowns)
+	var error := profile.save(_profile_save_path)
+	if error != OK:
+		push_warning("Não foi possível salvar o progresso local: " + error_string(error))
+
+func _experience_needed_for_level(level: int) -> int:
+	return 100 + maxi(0, level - 1) * 50
+
+func _format_currency(amount: int) -> String:
+	var digits := str(absi(amount))
+	var grouped := ""
+	while digits.length() > 3:
+		grouped = "." + digits.substr(digits.length() - 3, 3) + grouped
+		digits = digits.substr(0, digits.length() - 3)
+	grouped = digits + grouped
+	return ("-" if amount < 0 else "") + "R$ " + grouped
+
+func _refresh_economy_hud() -> void:
+	if _economy_money_label == null or _economy_level_label == null or _economy_xp_label == null or _economy_xp_bar == null:
+		return
+	var needed := _experience_needed_for_level(_player_level)
+	_economy_money_label.text = _format_currency(_player_money)
+	_economy_level_label.text = "LEVEL %d" % _player_level
+	_economy_xp_label.text = "EXPERIÊNCIA  %d / %d XP" % [_player_experience, needed]
+	_economy_xp_bar.max_value = needed
+	_economy_xp_bar.value = _player_experience
+
+func _change_player_money(delta: int) -> bool:
+	if _player_money + delta < 0:
+		return false
+	_player_money += delta
+	_refresh_economy_hud()
+	_save_economy_profile()
+	return true
+
+func _add_player_experience(amount: int) -> void:
+	if amount <= 0:
+		return
+	_player_experience += amount
+	var levels_gained := 0
+	while _player_experience >= _experience_needed_for_level(_player_level):
+		_player_experience -= _experience_needed_for_level(_player_level)
+		_player_level += 1
+		levels_gained += 1
+		_player_money += 200
+	_refresh_economy_hud()
+	if levels_gained > 0 and _economy_feedback_label != null:
+		_economy_feedback_label.text = "LEVEL %d  •  bônus de R$ %d" % [_player_level, levels_gained * 200]
+	_save_economy_profile()
 
 func _panel_style(background: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
