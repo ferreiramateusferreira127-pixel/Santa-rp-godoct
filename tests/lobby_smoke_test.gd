@@ -8,6 +8,7 @@ func _initialize() -> void:
 func run_tests() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
 	var lobby: Node = packed.instantiate()
+	lobby.set("_profile_save_path", "user://santa_rp_smoke_test.cfg")
 	root.add_child(lobby)
 	for _frame in range(4):
 		await physics_frame
@@ -490,6 +491,9 @@ func run_tests() -> void:
 	if hotel_voice != null:
 		hotel_voice.stop()
 		hotel_voice.stream = null
+	var smoke_profile := ProjectSettings.globalize_path("user://santa_rp_smoke_test.cfg")
+	if FileAccess.file_exists(smoke_profile):
+		DirAccess.remove_absolute(smoke_profile)
 	lobby.queue_free()
 	for _frame in range(2):
 		await process_frame

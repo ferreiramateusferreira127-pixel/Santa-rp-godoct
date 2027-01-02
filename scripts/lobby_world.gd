@@ -48,8 +48,52 @@ const STORE_CATALOGS := {
 	"burgerpiz": [
 		{"id": "pizza", "name": "Pizza individual", "price": 38}, {"id": "hamburguer", "name": "Hambúrguer da casa", "price": 29},
 		{"id": "batata", "name": "Batata frita", "price": 15}, {"id": "refrigerante", "name": "Refrigerante", "price": 8}
+	],
+	"concessionaria": [
+		{"id": "kit_lavagem", "name": "Kit de lavagem automotiva", "price": 95, "description": "Shampoo, pano de microfibra e cera para cuidar do veículo."},
+		{"id": "capa_banco", "name": "Capa para bancos", "price": 280, "description": "Conjunto de capas resistentes para o interior do carro."},
+		{"id": "kit_emergencia", "name": "Kit de emergência", "price": 160, "description": "Triângulo, lanterna e itens de segurança veicular."}
+	],
+	"eletronicos": [
+		{"id": "fone", "name": "Fone sem fio", "price": 240, "description": "Fone Bluetooth para uso diário."},
+		{"id": "carregador", "name": "Carregador rápido", "price": 110, "description": "Carregador USB-C com proteção contra sobrecarga."},
+		{"id": "radio_portatil", "name": "Rádio portátil", "price": 185, "description": "Rádio compacto com bateria recarregável."},
+		{"id": "televisao", "name": "Smart TV 43\"", "price": 1850, "description": "Televisão 4K para a sala da sua casa."}
+	],
+	"moveis": [
+		{"id": "cadeira", "name": "Cadeira de madeira", "price": 190, "description": "Cadeira firme para sala de jantar ou escritório."},
+		{"id": "mesa", "name": "Mesa de jantar", "price": 760, "description": "Mesa para quatro pessoas, acabamento natural."},
+		{"id": "sofa", "name": "Sofá de dois lugares", "price": 1450, "description": "Sofá estofado para sala de estar."},
+		{"id": "cama", "name": "Cama de casal", "price": 1180, "description": "Estrutura de cama para colchão de casal."}
+	],
+	"materiais": [
+		{"id": "cimento", "name": "Saco de cimento", "price": 42, "description": "Cimento de 50 kg para pequenas obras."},
+		{"id": "tinta", "name": "Tinta de parede 18 L", "price": 285, "description": "Tinta acrílica para renovar os ambientes."},
+		{"id": "madeira", "name": "Tábuas de madeira", "price": 125, "description": "Pacote de tábuas tratadas para construção."},
+		{"id": "ferramentas", "name": "Jogo de ferramentas", "price": 340, "description": "Kit doméstico com ferramentas manuais essenciais."}
 	]
 }
+const STORE_CATALOG_ORDER := ["burgerpiz", "boutique", "mercado", "farmacia", "armaria", "oficina", "concessionaria", "eletronicos", "moveis", "materiais"]
+const STORE_CATALOG_TITLES := {
+	"burgerpiz": "BurgerPiz", "boutique": "Modas Santa Aurora", "mercado": "Mercado Bom Preço",
+	"farmacia": "Farmácia Santa Aurora", "armaria": "Armaria Santa Aurora", "oficina": "Oficina Auto Center",
+	"concessionaria": "Concessionária Santa Aurora", "eletronicos": "Eletrônicos Santa Aurora",
+	"moveis": "Móveis Santa Aurora", "materiais": "Materiais de Construção"
+}
+const JOB_DEFINITIONS := {
+	"bus_driver": {"title": "Motorista de ônibus", "salary": 520, "service_pay": 85, "service_xp": 35, "icon": "ÔNIBUS"},
+	"police": {"title": "Policial", "salary": 620, "service_pay": 105, "service_xp": 40, "icon": "POLÍCIA"},
+	"doctor": {"title": "Médico", "salary": 650, "service_pay": 115, "service_xp": 42, "icon": "SAÚDE"},
+	"mechanic": {"title": "Mecânico", "salary": 560, "service_pay": 100, "service_xp": 38, "icon": "OFICINA"},
+	"delivery": {"title": "Entregador", "salary": 430, "service_pay": 75, "service_xp": 32, "icon": "ENTREGA"},
+	"driver": {"title": "Motorista", "salary": 470, "service_pay": 80, "service_xp": 34, "icon": "VIAGEM"},
+	"sanitation": {"title": "Lixeiro", "salary": 410, "service_pay": 72, "service_xp": 30, "icon": "LIMPEZA"},
+	"store_worker": {"title": "Trabalhador de loja", "salary": 440, "service_pay": 78, "service_xp": 32, "icon": "LOJA"},
+	"army": {"title": "Exército", "salary": 610, "service_pay": 102, "service_xp": 40, "icon": "DEFESA"}
+}
+const SALARY_INTERVAL_SECONDS := 900.0
+const JOB_SERVICE_COOLDOWN_SECONDS := 120
+const MAX_TRANSACTION_HISTORY := 250
 const ASPHALT_DIFF: Texture2D = preload("res://assets/texturas/asphalt_02_diff_1k.jpg")
 const ASPHALT_NORMAL: Texture2D = preload("res://assets/texturas/asphalt_02_nor_gl_1k.jpg")
 const CONCRETE_DIFF: Texture2D = preload("res://assets/texturas/concrete_pavement_diff_1k.jpg")
@@ -140,10 +184,30 @@ var _hud_sprint_button: Button
 var _hud_help_label: Label
 var _economy_panel: PanelContainer
 var _economy_money_label: Label
+var _economy_bank_label: Label
 var _economy_level_label: Label
 var _economy_xp_label: Label
 var _economy_xp_bar: ProgressBar
 var _economy_feedback_label: Label
+var _bank_balance_label: Label
+var _bank_button: Button
+var _bank_panel: PanelContainer
+var _bank_statement: VBoxContainer
+var _bank_feedback: Label
+var _bank_deposit_input: LineEdit
+var _bank_withdraw_input: LineEdit
+var _bank_transfer_name_input: LineEdit
+var _bank_transfer_amount_input: LineEdit
+var _bank_transfer_confirm_button: Button
+var _pending_transfer: Dictionary = {}
+var _jobs_button: Button
+var _jobs_panel: PanelContainer
+var _jobs_status_label: Label
+var _jobs_service_button: Button
+var _jobs_list: VBoxContainer
+var _salary_timer: Timer
+var _shopping_category_selector: OptionButton
+var _shopping_payment_source: OptionButton
 var _shopping_button: Button
 var _shopping_panel: PanelContainer
 var _shopping_products_list: VBoxContainer
@@ -156,12 +220,24 @@ var _shopping_pay_button: Button
 var _shopping_cart: Dictionary = {}
 var _player_inventory: Dictionary = {}
 var _selected_store: Node3D
+var _selected_catalog_kind := ""
 var _basket_visual: Node3D
 var _profile_save_path := ECONOMY_PROFILE_PATH
 var _player_money := ECONOMY_DEFAULT_MONEY
+var _player_bank_balance := 0
 var _player_level := 1
 var _player_experience := 0
 var _work_cooldowns: Dictionary = {}
+var _transaction_history: Array[Dictionary] = []
+var _processed_transaction_ids: Dictionary = {}
+var _transaction_sequence := 0
+var _current_account_id := "visitante"
+var _active_job_id := ""
+var _job_experience := 0
+var _job_rank := 1
+var _job_service_count := 0
+var _job_service_cooldowns: Dictionary = {}
+var _salary_payments_received := 0
 var _game_started := false
 var _receptionist_area: Area3D
 var _hotel_greeting_player: AudioStreamPlayer3D
@@ -2298,8 +2374,7 @@ func _get_nearest_checkout_store() -> Node3D:
 func _get_store_title(store: Node3D) -> String:
 	if store == null:
 		return "Nenhuma loja por perto"
-	var titles := {"burgerpiz": "BurgerPiz", "boutique": "Modas Santa Aurora", "mercado": "Mercado Bom Preço", "farmacia": "Farmácia Santa Aurora", "armaria": "Armaria Santa Aurora", "oficina": "Oficina Auto Center"}
-	return String(titles.get(String(store.get_meta("store_kind", "")), store.name))
+	return String(STORE_CATALOG_TITLES.get(String(store.get_meta("store_kind", "")), store.name))
 
 func _item_key(kind: String, item_id: String) -> String:
 	return kind + ":" + item_id
@@ -2358,17 +2433,41 @@ func _on_shopping_pay_pressed() -> void:
 		_shopping_feedback_label.text = "Leve a cesta até o caixa de uma loja para pagar."
 		return
 	var total := _shopping_cart_total()
-	if _player_money < total:
-		_shopping_feedback_label.text = "Saldo insuficiente. Faltam %s." % _format_currency(total - _player_money)
+	var use_bank := _shopping_payment_source != null and _shopping_payment_source.selected == 1
+	var available := _player_bank_balance if use_bank else _player_money
+	if available < total:
+		_shopping_feedback_label.text = "Saldo insuficiente em %s. Faltam %s." % ["no banco" if use_bank else "na carteira", _format_currency(total - available)]
 		return
-	_change_player_money(-total)
+	var old_inventory := _player_inventory.duplicate(true)
 	for key in _shopping_cart:
 		_player_inventory[key] = int(_player_inventory.get(key, 0)) + int(_shopping_cart[key])
+	var payment_label := "banco" if use_bank else "carteira"
+	var purchase_items: Array[String] = []
+	for key in _shopping_cart:
+		var item := _get_item_by_key(String(key))
+		if not item.is_empty():
+			purchase_items.append("%d× %s" % [int(_shopping_cart[key]), String(item["name"])])
+	var purchase_description := "Compra no caixa (%s) paga pelo %s" % [", ".join(purchase_items), payment_label]
+	if not _commit_economy_transaction(_next_transaction_id(), "compra", 0 if use_bank else -total, -total if use_bank else 0, purchase_description):
+		_player_inventory = old_inventory
+		_shopping_feedback_label.text = "Pagamento recusado. Nenhum item foi retirado da cesta."
+		return
 	_shopping_cart.clear()
-	_save_economy_profile()
-	_shopping_feedback_label.text = "Compra paga! Seus itens estão no inventário."
+	_shopping_feedback_label.text = "Compra paga pelo %s! Seus itens estão no inventário." % payment_label
 	_refresh_shopping_ui()
 	_update_basket_visual()
+
+func _on_shopping_catalog_selected(index: int) -> void:
+	if index < 0 or index >= STORE_CATALOG_ORDER.size():
+		return
+	_selected_catalog_kind = String(STORE_CATALOG_ORDER[index])
+	_refresh_shopping_ui()
+
+func _catalog_badge(kind: String) -> String:
+	return String({"burgerpiz": "BP", "boutique": "MO", "mercado": "ME", "farmacia": "FA", "armaria": "AR", "oficina": "OF", "concessionaria": "CA", "eletronicos": "EL", "moveis": "MV", "materiais": "MT"}.get(kind, "LO"))
+
+func _catalog_color(kind: String) -> Color:
+	return {"burgerpiz": Color(0.60, 0.23, 0.16), "boutique": Color(0.40, 0.24, 0.48), "mercado": Color(0.19, 0.40, 0.27), "farmacia": Color(0.20, 0.39, 0.54), "armaria": Color(0.38, 0.31, 0.19), "oficina": Color(0.33, 0.37, 0.39), "concessionaria": Color(0.19, 0.38, 0.47), "eletronicos": Color(0.22, 0.31, 0.53), "moveis": Color(0.45, 0.30, 0.18), "materiais": Color(0.46, 0.35, 0.19)}.get(kind, Color(0.20, 0.32, 0.29))
 
 func _build_basket_visual() -> void:
 	if _player == null:
@@ -2451,6 +2550,12 @@ func _build_shopping_ui(overlay: Control) -> void:
 	close_button.custom_minimum_size = Vector2(82.0, 42.0)
 	close_button.pressed.connect(_close_shopping_panel)
 	heading_row.add_child(close_button)
+	_shopping_category_selector = OptionButton.new()
+	_shopping_category_selector.name = "ShoppingCatalogSelector"
+	for kind in STORE_CATALOG_ORDER:
+		_shopping_category_selector.add_item(String(STORE_CATALOG_TITLES[kind]))
+	content.add_child(_shopping_category_selector)
+	_shopping_category_selector.item_selected.connect(_on_shopping_catalog_selected)
 	_shopping_store_label = Label.new()
 	_shopping_store_label.name = "ShoppingStoreName"
 	_shopping_store_label.add_theme_color_override("font_color", Color(0.72, 0.84, 0.78))
@@ -2493,6 +2598,12 @@ func _build_shopping_ui(overlay: Control) -> void:
 	_shopping_total_label.add_theme_color_override("font_color", Color(0.98, 0.85, 0.54))
 	_shopping_total_label.add_theme_font_size_override("font_size", 15)
 	content.add_child(_shopping_total_label)
+	_shopping_payment_source = OptionButton.new()
+	_shopping_payment_source.name = "ShoppingPaymentSource"
+	_shopping_payment_source.add_item("PAGAR COM A CARTEIRA")
+	_shopping_payment_source.add_item("PAGAR COM O BANCO")
+	_shopping_payment_source.item_selected.connect(func(_index: int) -> void: _refresh_shopping_ui())
+	content.add_child(_shopping_payment_source)
 	_shopping_feedback_label = Label.new()
 	_shopping_feedback_label.name = "ShoppingFeedback"
 	_shopping_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2509,13 +2620,507 @@ func _build_shopping_ui(overlay: Control) -> void:
 	content.add_child(_shopping_pay_button)
 	_refresh_shopping_ui()
 
+func _build_bank_ui(overlay: Control) -> void:
+	_bank_button = Button.new()
+	_bank_button.name = "BankButton"
+	_bank_button.text = "BANCO"
+	_bank_button.anchor_left = 0.64
+	_bank_button.anchor_right = 0.97
+	_bank_button.anchor_top = 0.105
+	_bank_button.anchor_bottom = 0.105
+	_bank_button.offset_bottom = 46.0
+	_bank_button.add_theme_stylebox_override("normal", _panel_style(Color(0.12, 0.28, 0.34, 0.94)))
+	_bank_button.add_theme_color_override("font_color", Color(0.96, 0.96, 0.91))
+	_bank_button.visible = false
+	_bank_button.pressed.connect(_toggle_bank_panel)
+	overlay.add_child(_bank_button)
+	_bank_panel = PanelContainer.new()
+	_bank_panel.name = "BankPanel"
+	_bank_panel.anchor_left = 0.045
+	_bank_panel.anchor_right = 0.955
+	_bank_panel.anchor_top = 0.12
+	_bank_panel.anchor_bottom = 0.91
+	_bank_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.083, 0.98)))
+	_bank_panel.visible = false
+	overlay.add_child(_bank_panel)
+	var scroll := ScrollContainer.new()
+	scroll.name = "BankContentScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bank_panel.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	var title_row := HBoxContainer.new()
+	content.add_child(title_row)
+	var title := Label.new()
+	title.text = "BANCO SANTA AURORA"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_color", Color(0.96, 0.86, 0.56))
+	title.add_theme_font_size_override("font_size", 18)
+	title_row.add_child(title)
+	var close := Button.new()
+	close.name = "CloseBankButton"
+	close.text = "VOLTAR"
+	close.pressed.connect(_close_bank_panel)
+	title_row.add_child(close)
+	_bank_balance_label = Label.new()
+	_bank_balance_label.name = "BankBalance"
+	_bank_balance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bank_balance_label.add_theme_color_override("font_color", Color(0.65, 0.90, 0.78))
+	content.add_child(_bank_balance_label)
+	content.add_child(_make_section_label("DEPÓSITO E SAQUE"))
+	_bank_deposit_input = _make_amount_input("BankDepositAmount", "Valor para depositar")
+	content.add_child(_bank_deposit_input)
+	var deposit_button := Button.new()
+	deposit_button.name = "DepositButton"
+	deposit_button.text = "DEPOSITAR DA CARTEIRA"
+	deposit_button.custom_minimum_size.y = 44.0
+	deposit_button.pressed.connect(_on_bank_deposit_pressed)
+	content.add_child(deposit_button)
+	_bank_withdraw_input = _make_amount_input("BankWithdrawAmount", "Valor para sacar")
+	content.add_child(_bank_withdraw_input)
+	var withdraw_button := Button.new()
+	withdraw_button.name = "WithdrawButton"
+	withdraw_button.text = "SACAR PARA A CARTEIRA"
+	withdraw_button.custom_minimum_size.y = 44.0
+	withdraw_button.pressed.connect(_on_bank_withdraw_pressed)
+	content.add_child(withdraw_button)
+	content.add_child(_make_section_label("TRANSFERÊNCIA ENTRE CONTAS LOCAIS"))
+	_bank_transfer_name_input = LineEdit.new()
+	_bank_transfer_name_input.name = "TransferRecipient"
+	_bank_transfer_name_input.placeholder_text = "Destinatário (Primeiro_Sobrenome)"
+	_bank_transfer_name_input.max_length = 32
+	_bank_transfer_name_input.custom_minimum_size.y = 44.0
+	content.add_child(_bank_transfer_name_input)
+	_bank_transfer_amount_input = _make_amount_input("TransferAmount", "Valor a transferir")
+	content.add_child(_bank_transfer_amount_input)
+	var review_button := Button.new()
+	review_button.name = "ReviewTransferButton"
+	review_button.text = "REVISAR DESTINATÁRIO E VALOR"
+	review_button.custom_minimum_size.y = 44.0
+	review_button.pressed.connect(_review_bank_transfer)
+	content.add_child(review_button)
+	_bank_transfer_confirm_button = Button.new()
+	_bank_transfer_confirm_button.name = "ConfirmTransferButton"
+	_bank_transfer_confirm_button.visible = false
+	_bank_transfer_confirm_button.custom_minimum_size.y = 48.0
+	_bank_transfer_confirm_button.pressed.connect(_confirm_bank_transfer)
+	content.add_child(_bank_transfer_confirm_button)
+	_bank_feedback = Label.new()
+	_bank_feedback.name = "BankFeedback"
+	_bank_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bank_feedback.add_theme_color_override("font_color", Color(0.96, 0.85, 0.56))
+	content.add_child(_bank_feedback)
+	content.add_child(_make_section_label("EXTRATO RECENTE"))
+	var statement_scroll := ScrollContainer.new()
+	statement_scroll.name = "BankStatementScroll"
+	statement_scroll.custom_minimum_size.y = 110.0
+	content.add_child(statement_scroll)
+	_bank_statement = VBoxContainer.new()
+	_bank_statement.name = "BankStatement"
+	_bank_statement.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	statement_scroll.add_child(_bank_statement)
+	_refresh_bank_panel()
+
+func _build_jobs_ui(overlay: Control) -> void:
+	_jobs_button = Button.new()
+	_jobs_button.name = "JobsButton"
+	_jobs_button.text = "EMPREGOS"
+	_jobs_button.anchor_left = 0.64
+	_jobs_button.anchor_right = 0.97
+	_jobs_button.anchor_top = 0.17
+	_jobs_button.anchor_bottom = 0.17
+	_jobs_button.offset_bottom = 46.0
+	_jobs_button.add_theme_stylebox_override("normal", _panel_style(Color(0.22, 0.25, 0.18, 0.94)))
+	_jobs_button.add_theme_color_override("font_color", Color(0.96, 0.94, 0.87))
+	_jobs_button.visible = false
+	_jobs_button.pressed.connect(_toggle_jobs_panel)
+	overlay.add_child(_jobs_button)
+	_jobs_panel = PanelContainer.new()
+	_jobs_panel.name = "JobsPanel"
+	_jobs_panel.anchor_left = 0.045
+	_jobs_panel.anchor_right = 0.955
+	_jobs_panel.anchor_top = 0.12
+	_jobs_panel.anchor_bottom = 0.91
+	_jobs_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.083, 0.98)))
+	_jobs_panel.visible = false
+	overlay.add_child(_jobs_panel)
+	var scroll := ScrollContainer.new()
+	scroll.name = "JobsContentScroll"
+	_jobs_panel.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 8)
+	scroll.add_child(content)
+	var title_row := HBoxContainer.new()
+	content.add_child(title_row)
+	var title := Label.new()
+	title.text = "CENTRAL DE EMPREGOS"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_color", Color(0.96, 0.86, 0.56))
+	title.add_theme_font_size_override("font_size", 18)
+	title_row.add_child(title)
+	var close := Button.new()
+	close.name = "CloseJobsButton"
+	close.text = "VOLTAR"
+	close.pressed.connect(_close_jobs_panel)
+	title_row.add_child(close)
+	_jobs_status_label = Label.new()
+	_jobs_status_label.name = "ActiveJobStatus"
+	_jobs_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_jobs_status_label.add_theme_color_override("font_color", Color(0.72, 0.87, 0.78))
+	content.add_child(_jobs_status_label)
+	var service_button := Button.new()
+	service_button.name = "CompleteJobServiceButton"
+	service_button.text = "CONCLUIR SERVIÇO"
+	service_button.custom_minimum_size.y = 48.0
+	service_button.pressed.connect(_claim_job_service_payment)
+	content.add_child(service_button)
+	_jobs_service_button = service_button
+	content.add_child(_make_section_label("VAGAS DISPONÍVEIS • SALÁRIO A CADA 15 MINUTOS EM JOGO"))
+	var list := VBoxContainer.new()
+	list.name = "AvailableJobs"
+	content.add_child(list)
+	_jobs_list = list
+	_refresh_jobs_ui()
+	_salary_timer = Timer.new()
+	_salary_timer.name = "AutomaticSalaryTimer"
+	_salary_timer.wait_time = SALARY_INTERVAL_SECONDS
+	_salary_timer.one_shot = false
+	_salary_timer.timeout.connect(_on_salary_timer_timeout)
+	add_child(_salary_timer)
+
+func _make_amount_input(node_name: String, hint: String) -> LineEdit:
+	var input := LineEdit.new()
+	input.name = node_name
+	input.placeholder_text = hint
+	input.max_length = 10
+	input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	input.custom_minimum_size.y = 44.0
+	return input
+
+func _make_section_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", Color(0.68, 0.79, 0.73))
+	label.add_theme_font_size_override("font_size", 12)
+	return label
+
+func _parse_positive_amount(input: LineEdit) -> int:
+	if input == null:
+		return 0
+	var value := input.text.strip_edges()
+	var digits := RegEx.new()
+	if digits.compile("^[0-9]{1,9}$") != OK or digits.search(value) == null:
+		return 0
+	var amount := int(value)
+	return amount if amount > 0 else 0
+
+func _toggle_bank_panel() -> void:
+	if _bank_panel == null:
+		return
+	if _bank_panel.visible:
+		_close_bank_panel()
+		return
+	_close_shopping_panel()
+	_close_jobs_panel()
+	_bank_panel.visible = true
+	if _player != null:
+		_player.velocity = Vector3.ZERO
+		_player.call("set_interaction_locked", true)
+	if _hud_joystick != null:
+		_hud_joystick.set("value", Vector2.ZERO)
+	if _context_button != null:
+		_context_button.visible = false
+	_refresh_bank_panel()
+
+func _close_bank_panel() -> void:
+	if _bank_panel != null:
+		_bank_panel.visible = false
+	if _player != null and _game_started:
+		_player.call("set_interaction_locked", false)
+	_update_contextual_interaction()
+
+func _on_bank_deposit_pressed() -> void:
+	var amount := _parse_positive_amount(_bank_deposit_input)
+	if amount <= 0:
+		_bank_feedback.text = "Digite um valor inteiro positivo para depositar."
+		return
+	if not _commit_economy_transaction("", "depósito", -amount, amount, "Depósito da carteira no banco"):
+		_bank_feedback.text = "Saldo insuficiente na carteira para esse depósito."
+		return
+	_bank_deposit_input.clear()
+	_bank_feedback.text = "Depósito concluído: %s." % _format_currency(amount)
+	_refresh_bank_panel()
+
+func _on_bank_withdraw_pressed() -> void:
+	var amount := _parse_positive_amount(_bank_withdraw_input)
+	if amount <= 0:
+		_bank_feedback.text = "Digite um valor inteiro positivo para sacar."
+		return
+	if not _commit_economy_transaction("", "saque", amount, -amount, "Saque do banco para a carteira"):
+		_bank_feedback.text = "Saldo bancário insuficiente para esse saque."
+		return
+	_bank_withdraw_input.clear()
+	_bank_feedback.text = "Saque concluído: %s." % _format_currency(amount)
+	_refresh_bank_panel()
+
+func _review_bank_transfer() -> void:
+	var recipient_name := _bank_transfer_name_input.text.strip_edges()
+	var amount := _parse_positive_amount(_bank_transfer_amount_input)
+	_bank_transfer_confirm_button.visible = false
+	_pending_transfer.clear()
+	if not _is_valid_character_name(recipient_name) or amount <= 0:
+		_bank_feedback.text = "Informe destinatário Primeiro_Sobrenome e um valor inteiro positivo."
+		return
+	var recipient_id := recipient_name.to_lower()
+	if recipient_id == _current_account_id:
+		_bank_feedback.text = "Não é possível transferir para a própria conta."
+		return
+	var profile := ConfigFile.new()
+	if profile.load(_profile_save_path) != OK or not profile.has_section(_account_section(recipient_id)):
+		_bank_feedback.text = "Conta local não encontrada. O destinatário precisa criar seu personagem neste dispositivo."
+		return
+	if amount > _player_bank_balance:
+		_bank_feedback.text = "Saldo insuficiente no banco."
+		return
+	var transaction_id := _next_transaction_id()
+	_pending_transfer = {"id": transaction_id, "recipient_id": recipient_id, "recipient_name": recipient_name, "amount": amount}
+	_bank_transfer_confirm_button.text = "CONFIRMAR %s PARA %s" % [_format_currency(amount), recipient_name]
+	_bank_transfer_confirm_button.visible = true
+	_bank_feedback.text = "Revise: %s receberá %s. Confirme somente se o nome estiver correto." % [recipient_name, _format_currency(amount)]
+
+func _confirm_bank_transfer() -> void:
+	if _pending_transfer.is_empty():
+		_bank_feedback.text = "Revise novamente destinatário e valor antes de confirmar."
+		return
+	var transaction_id := String(_pending_transfer.get("id", ""))
+	var recipient_id := String(_pending_transfer.get("recipient_id", ""))
+	var recipient_name := String(_pending_transfer.get("recipient_name", ""))
+	var amount := int(_pending_transfer.get("amount", 0))
+	if not _commit_local_bank_transfer(transaction_id, recipient_id, recipient_name, amount):
+		_bank_feedback.text = "Transferência não concluída: confira saldo, conta e histórico."
+		return
+	_pending_transfer.clear()
+	_bank_transfer_confirm_button.visible = false
+	_bank_transfer_amount_input.clear()
+	_bank_feedback.text = "Transferência local concluída para %s: %s." % [recipient_name, _format_currency(amount)]
+	_refresh_bank_panel()
+
+func _commit_local_bank_transfer(transaction_id: String, recipient_id: String, recipient_name: String, amount: int) -> bool:
+	if amount <= 0 or transaction_id.is_empty() or _processed_transaction_ids.has(transaction_id):
+		return false
+	if recipient_id == _current_account_id or _player_bank_balance < amount:
+		return false
+	var profile := ConfigFile.new()
+	if profile.load(_profile_save_path) != OK:
+		return false
+	var sender_section := _account_section(_current_account_id)
+	var recipient_section := _account_section(recipient_id)
+	if not profile.has_section(recipient_section):
+		return false
+	var recipient_balance := maxi(0, int(profile.get_value(recipient_section, "bank_balance", 0)))
+	var timestamp := int(Time.get_unix_time_from_system())
+	var sender_record := {"id": transaction_id, "time": timestamp, "type": "transferência enviada", "description": "Transferência para " + recipient_name, "wallet_delta": 0, "bank_delta": -amount, "wallet_after": _player_money, "bank_after": _player_bank_balance - amount}
+	var receiver_id := "recebida:" + transaction_id
+	var receiver_record := {"id": receiver_id, "time": timestamp, "type": "transferência recebida", "description": "Transferência recebida de " + _current_account_id, "wallet_delta": 0, "bank_delta": amount, "wallet_after": int(profile.get_value(recipient_section, "money", ECONOMY_DEFAULT_MONEY)), "bank_after": recipient_balance + amount}
+	var receiver_history: Array = profile.get_value(recipient_section, "transaction_history", [])
+	var receiver_processed: Dictionary = profile.get_value(recipient_section, "processed_transaction_ids", {})
+	if receiver_processed.has(receiver_id):
+		return false
+	var updated_sender_processed := _processed_transaction_ids.duplicate(true)
+	updated_sender_processed[transaction_id] = true
+	var updated_sender_history := _transaction_history.duplicate(true)
+	updated_sender_history.push_front(sender_record)
+	while updated_sender_history.size() > MAX_TRANSACTION_HISTORY:
+		updated_sender_history.pop_back()
+	receiver_history.push_front(receiver_record)
+	while receiver_history.size() > MAX_TRANSACTION_HISTORY:
+		receiver_history.pop_back()
+	receiver_processed[receiver_id] = true
+	profile.set_value(sender_section, "bank_balance", _player_bank_balance - amount)
+	profile.set_value(sender_section, "processed_transaction_ids", updated_sender_processed)
+	profile.set_value(sender_section, "transaction_history", updated_sender_history)
+	profile.set_value(sender_section, "transaction_sequence", _transaction_sequence)
+	profile.set_value(recipient_section, "bank_balance", recipient_balance + amount)
+	profile.set_value(recipient_section, "processed_transaction_ids", receiver_processed)
+	profile.set_value(recipient_section, "transaction_history", receiver_history)
+	if profile.save(_profile_save_path) != OK:
+		return false
+	_player_bank_balance -= amount
+	_processed_transaction_ids = updated_sender_processed
+	_transaction_history.clear()
+	for transaction in updated_sender_history:
+		if transaction is Dictionary:
+			_transaction_history.append(transaction)
+	_refresh_economy_hud()
+	_refresh_bank_panel()
+	return true
+
+func _refresh_bank_panel() -> void:
+	if _bank_balance_label != null:
+		_bank_balance_label.text = "CARTEIRA %s  •  BANCO %s  •  TOTAL %s" % [_format_currency(_player_money), _format_currency(_player_bank_balance), _format_currency(_player_money + _player_bank_balance)]
+	if _bank_statement == null:
+		return
+	for child in _bank_statement.get_children():
+		_bank_statement.remove_child(child)
+		child.free()
+	if _transaction_history.is_empty():
+		var empty := Label.new()
+		empty.text = "Nenhuma movimentação registrada ainda."
+		empty.add_theme_color_override("font_color", Color(0.72, 0.79, 0.75))
+		_bank_statement.add_child(empty)
+		return
+	for index in range(mini(_transaction_history.size(), 10)):
+		var transaction: Dictionary = _transaction_history[index]
+		var date := Time.get_datetime_dict_from_unix_time(int(transaction.get("time", 0)))
+		var date_text := "%02d/%02d %02d:%02d" % [int(date.get("day", 0)), int(date.get("month", 0)), int(date.get("hour", 0)), int(date.get("minute", 0))]
+		var wallet_delta := int(transaction.get("wallet_delta", 0))
+		var bank_delta := int(transaction.get("bank_delta", 0))
+		var movement_parts: Array[String] = []
+		if wallet_delta != 0:
+			movement_parts.append("Carteira " + ("+" if wallet_delta > 0 else "") + _format_currency(wallet_delta))
+		if bank_delta != 0:
+			movement_parts.append("Banco " + ("+" if bank_delta > 0 else "") + _format_currency(bank_delta))
+		var row := Label.new()
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.text = "%s  %s  •  %s  •  %s" % [date_text, String(transaction.get("type", "movimentação")).to_upper(), String(transaction.get("description", "")), "  /  ".join(movement_parts) if not movement_parts.is_empty() else "sem alteração de saldo"]
+		row.add_theme_color_override("font_color", Color(0.88, 0.91, 0.86) if wallet_delta + bank_delta <= 0 else Color(0.59, 0.88, 0.69))
+		_bank_statement.add_child(row)
+
+func _toggle_jobs_panel() -> void:
+	if _jobs_panel == null:
+		return
+	if _jobs_panel.visible:
+		_close_jobs_panel()
+		return
+	_close_shopping_panel()
+	_close_bank_panel()
+	_jobs_panel.visible = true
+	if _player != null:
+		_player.velocity = Vector3.ZERO
+		_player.call("set_interaction_locked", true)
+	if _hud_joystick != null:
+		_hud_joystick.set("value", Vector2.ZERO)
+	if _context_button != null:
+		_context_button.visible = false
+	_refresh_jobs_ui()
+
+func _close_jobs_panel() -> void:
+	if _jobs_panel != null:
+		_jobs_panel.visible = false
+	if _player != null and _game_started:
+		_player.call("set_interaction_locked", false)
+	_update_contextual_interaction()
+
+func _job_service_cooldown_remaining(job_id: String) -> int:
+	return maxi(0, int(_job_service_cooldowns.get(job_id, 0)) - int(Time.get_unix_time_from_system()))
+
+func _refresh_jobs_ui() -> void:
+	if _jobs_status_label == null:
+		return
+	var active_definition: Dictionary = JOB_DEFINITIONS.get(_active_job_id, {})
+	if active_definition.is_empty():
+		_jobs_status_label.text = "Sem emprego ativo. Escolha uma vaga para receber salário e fazer serviços."
+	else:
+		var next_rank_xp := 100 + maxi(0, _job_rank - 1) * 125
+		_jobs_status_label.text = "EM SERVIÇO: %s  •  NÍVEL %d  •  XP %d/%d  •  %d serviços" % [String(active_definition["title"]), _job_rank, _job_experience, next_rank_xp, _job_service_count]
+	if _jobs_service_button != null:
+		var cooldown := _job_service_cooldown_remaining(_active_job_id) if not _active_job_id.is_empty() else 0
+		_jobs_service_button.disabled = _active_job_id.is_empty() or cooldown > 0
+		if cooldown > 0:
+			_jobs_service_button.text = "PRÓXIMO SERVIÇO EM %s" % _format_shift_time(cooldown)
+		elif active_definition.is_empty():
+			_jobs_service_button.text = "ESCOLHA UM EMPREGO PRIMEIRO"
+		else:
+			var service_reward := int(round(float(active_definition.get("service_pay", 0)) * (1.0 + float(_job_rank - 1) * 0.08)))
+			_jobs_service_button.text = "CONCLUIR SERVIÇO  •  +%s" % _format_currency(service_reward)
+	if _jobs_list == null:
+		return
+	for child in _jobs_list.get_children():
+		_jobs_list.remove_child(child)
+		child.free()
+	for job_id in JOB_DEFINITIONS:
+		var definition: Dictionary = JOB_DEFINITIONS[job_id]
+		var button := Button.new()
+		button.name = "Job_" + job_id
+		button.custom_minimum_size.y = 46.0
+		var salary := int(round(float(definition["salary"]) * (1.0 + float(_job_rank - 1) * 0.08)))
+		button.text = "%s  •  %s  •  %s/15 min%s" % [String(definition["title"]), String(definition["icon"]), _format_currency(salary), "  •  ATIVO" if job_id == _active_job_id else ""]
+		button.pressed.connect(_select_job.bind(String(job_id)))
+		_jobs_list.add_child(button)
+
+func _select_job(job_id: String) -> void:
+	if not JOB_DEFINITIONS.has(job_id):
+		return
+	if _active_job_id == job_id:
+		_active_job_id = ""
+		if _salary_timer != null:
+			_salary_timer.stop()
+		if _jobs_status_label != null:
+			_jobs_status_label.text = "Você deixou o emprego."
+	else:
+		_active_job_id = job_id
+		if _game_started and _salary_timer != null:
+			_salary_timer.start()
+		if _jobs_status_label != null:
+			_jobs_status_label.text = "Emprego selecionado: %s. Salário automático a cada 15 minutos em jogo." % String(JOB_DEFINITIONS[job_id]["title"])
+	_save_economy_profile()
+	_refresh_jobs_ui()
+
+func _claim_job_service_payment() -> void:
+	if _active_job_id.is_empty() or not JOB_DEFINITIONS.has(_active_job_id):
+		return
+	if _job_service_cooldown_remaining(_active_job_id) > 0:
+		_refresh_jobs_ui()
+		return
+	var definition: Dictionary = JOB_DEFINITIONS[_active_job_id]
+	var reward := int(round(float(definition["service_pay"]) * (1.0 + float(_job_rank - 1) * 0.08)))
+	var experience_reward := int(definition["service_xp"])
+	if not _commit_economy_transaction("", "serviço", reward, 0, "Serviço concluído: " + String(definition["title"])):
+		return
+	_job_service_cooldowns[_active_job_id] = int(Time.get_unix_time_from_system()) + JOB_SERVICE_COOLDOWN_SECONDS
+	_job_service_count += 1
+	_job_experience += experience_reward
+	var promotions := 0
+	while _job_experience >= 100 + maxi(0, _job_rank - 1) * 125:
+		_job_experience -= 100 + maxi(0, _job_rank - 1) * 125
+		_job_rank += 1
+		promotions += 1
+	_add_player_experience(experience_reward)
+	if _economy_feedback_label != null:
+		_economy_feedback_label.text = "+%s • +%d XP no emprego%s" % [_format_currency(reward), experience_reward, " • PROMOÇÃO!" if promotions > 0 else ""]
+	_save_economy_profile()
+	_refresh_jobs_ui()
+
+func _on_salary_timer_timeout() -> void:
+	if not _game_started or _active_job_id.is_empty() or not JOB_DEFINITIONS.has(_active_job_id):
+		return
+	var definition: Dictionary = JOB_DEFINITIONS[_active_job_id]
+	var salary := int(round(float(definition["salary"]) * (1.0 + float(_job_rank - 1) * 0.08)))
+	if _commit_economy_transaction("", "salário", salary, 0, "Salário de " + String(definition["title"])):
+		_salary_payments_received += 1
+		if _economy_feedback_label != null:
+			_economy_feedback_label.text = "Salário recebido: %s • %s" % [_format_currency(salary), String(definition["title"])]
+		_save_economy_profile()
+		_refresh_jobs_ui()
+
 func _toggle_shopping_panel() -> void:
 	if _shopping_panel == null:
 		return
 	if _shopping_panel.visible:
 		_close_shopping_panel()
 		return
+	_close_bank_panel()
+	_close_jobs_panel()
 	_selected_store = _get_nearest_store()
+	if _selected_store != null:
+		_selected_catalog_kind = String(_selected_store.get_meta("store_kind", "burgerpiz"))
+	elif _selected_catalog_kind.is_empty():
+		_selected_catalog_kind = "burgerpiz"
+	if _shopping_category_selector != null:
+		_shopping_category_selector.select(maxi(0, STORE_CATALOG_ORDER.find(_selected_catalog_kind)))
 	_shopping_panel.visible = true
 	if _player != null:
 		_player.velocity = Vector3.ZERO
@@ -2543,9 +3148,14 @@ func _refresh_shopping_ui() -> void:
 	for child in _shopping_cart_list.get_children():
 		_shopping_cart_list.remove_child(child)
 		child.free()
-	var kind := String(_selected_store.get_meta("store_kind", "")) if is_instance_valid(_selected_store) else ""
+	var kind := _selected_catalog_kind
+	if kind.is_empty() or not STORE_CATALOGS.has(kind):
+		kind = "burgerpiz"
+		_selected_catalog_kind = kind
+	if _shopping_category_selector != null:
+		_shopping_category_selector.select(maxi(0, STORE_CATALOG_ORDER.find(kind)))
 	if _shopping_store_label != null:
-		_shopping_store_label.text = _get_store_title(_selected_store) if not kind.is_empty() else "Aproxime-se de uma loja para ver seus produtos e preços."
+		_shopping_store_label.text = String(STORE_CATALOG_TITLES.get(kind, "Loja")) + " • catálogo disponível; pagamento em qualquer caixa da cidade."
 	var catalog := _get_store_catalog(kind)
 	if catalog.is_empty():
 		var empty_products := Label.new()
@@ -2557,11 +3167,20 @@ func _refresh_shopping_ui() -> void:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 6)
 			_shopping_products_list.add_child(row)
+			var badge := Button.new()
+			badge.text = _catalog_badge(kind)
+			badge.disabled = true
+			badge.custom_minimum_size = Vector2(42.0, 48.0)
+			badge.add_theme_stylebox_override("disabled", _panel_style(_catalog_color(kind)))
+			badge.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
+			row.add_child(badge)
 			var description := Label.new()
-			description.text = "%s\n%s" % [String(item["name"]), _format_currency(int(item["price"]))]
+			var item_description := String(item.get("description", "Item selecionado do catálogo " + String(STORE_CATALOG_TITLES.get(kind, "Santa Aurora")) + "."))
+			description.text = "%s  •  %s\n%s\n%s" % [String(item["name"]), _format_currency(int(item["price"])), item_description, "TOQUE EM + PARA ADICIONAR"]
 			description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			description.add_theme_color_override("font_color", Color(0.92, 0.92, 0.86))
+			description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			row.add_child(description)
 			var add_button := Button.new()
 			add_button.text = "+ ADICIONAR"
@@ -2602,7 +3221,8 @@ func _refresh_shopping_ui() -> void:
 	if _shopping_pay_button != null:
 		var at_checkout := _get_nearest_checkout_store() != null
 		_shopping_pay_button.disabled = _shopping_cart.is_empty() or not at_checkout
-		_shopping_pay_button.text = "PAGAR NO CAIXA" if at_checkout else "VÁ ATÉ O CAIXA PARA PAGAR"
+		var payment_method := "BANCO" if _shopping_payment_source != null and _shopping_payment_source.selected == 1 else "CARTEIRA"
+		_shopping_pay_button.text = "PAGAR NO CAIXA • " + payment_method if at_checkout else "VÁ ATÉ O CAIXA PARA PAGAR"
 	if _shopping_button != null:
 		_shopping_button.text = "LOJA / CESTA (%d)" % _shopping_cart_count()
 
@@ -2673,6 +3293,11 @@ func _build_hud() -> void:
 	_economy_money_label.add_theme_color_override("font_color", Color(0.56, 0.91, 0.64))
 	_economy_money_label.add_theme_font_size_override("font_size", 17)
 	stats_row.add_child(_economy_money_label)
+	_economy_bank_label = Label.new()
+	_economy_bank_label.name = "BankValue"
+	_economy_bank_label.add_theme_color_override("font_color", Color(0.53, 0.79, 0.88))
+	_economy_bank_label.add_theme_font_size_override("font_size", 12)
+	economy_content.add_child(_economy_bank_label)
 	_economy_xp_label = Label.new()
 	_economy_xp_label.name = "ExperienceValue"
 	_economy_xp_label.add_theme_color_override("font_color", Color(0.84, 0.87, 0.82))
@@ -2795,6 +3420,8 @@ func _build_hud() -> void:
 	_dialogue_options.add_theme_constant_override("separation", 7)
 	dialogue_content.add_child(_dialogue_options)
 	_build_shopping_ui(overlay)
+	_build_bank_ui(overlay)
+	_build_jobs_ui(overlay)
 	_build_character_selection(overlay)
 
 func _build_character_selection(overlay: Control) -> void:
@@ -2927,6 +3554,9 @@ func _start_game_from_selection() -> void:
 	_selection_feedback.text = ""
 	_selected_gender = "Feminino" if _gender_female_button.button_pressed else "Masculino"
 	_player.call("set_character_profile", chosen_name, _selected_gender)
+	_current_account_id = chosen_name.to_lower()
+	_load_economy_profile()
+	_save_economy_profile()
 	_player.call("set_interaction_locked", false)
 	_character_selection.visible = false
 	_economy_panel.visible = true
@@ -2934,7 +3564,14 @@ func _start_game_from_selection() -> void:
 	_hud_sprint_button.visible = true
 	_hud_help_label.visible = true
 	_shopping_button.visible = true
+	_bank_button.visible = true
+	_jobs_button.visible = true
 	_game_started = true
+	if not _active_job_id.is_empty() and _salary_timer != null:
+		_salary_timer.start()
+	_refresh_economy_hud()
+	_refresh_bank_panel()
+	_refresh_jobs_ui()
 
 func _set_sprint(active: bool) -> void:
 	if active:
@@ -2942,27 +3579,94 @@ func _set_sprint(active: bool) -> void:
 	else:
 		Input.action_release("sprint")
 
+func _account_section(account_id: String = "") -> String:
+	var normalized := account_id.to_lower().strip_edges()
+	if normalized.is_empty() or normalized == "visitante":
+		return "economy"
+	return "account_" + normalized
+
 func _load_economy_profile() -> void:
+	_player_money = ECONOMY_DEFAULT_MONEY
+	_player_bank_balance = 0
+	_player_level = 1
+	_player_experience = 0
+	_hotel_room_rented = false
+	_work_cooldowns = {}
+	_player_inventory = {}
+	_transaction_history.clear()
+	_processed_transaction_ids = {}
+	_transaction_sequence = 0
+	_active_job_id = ""
+	_job_experience = 0
+	_job_rank = 1
+	_job_service_count = 0
+	_job_service_cooldowns = {}
+	_salary_payments_received = 0
 	var profile := ConfigFile.new()
 	if profile.load(_profile_save_path) != OK:
 		return
-	_player_money = maxi(0, int(profile.get_value("economy", "money", ECONOMY_DEFAULT_MONEY)))
-	_player_level = maxi(1, int(profile.get_value("economy", "level", 1)))
-	_player_experience = maxi(0, int(profile.get_value("economy", "experience", 0)))
-	_hotel_room_rented = bool(profile.get_value("economy", "room_rented", false))
-	var stored_cooldowns: Variant = profile.get_value("economy", "work_cooldowns", {})
-	_work_cooldowns = stored_cooldowns if stored_cooldowns is Dictionary else {}
-	var stored_inventory: Variant = profile.get_value("inventory", "items", {})
-	_player_inventory = stored_inventory if stored_inventory is Dictionary else {}
+	var section := _account_section(_current_account_id)
+	var source_section := section
+	var is_legacy_account := section == "economy"
+	if not profile.has_section(section) and not is_legacy_account:
+		var legacy_is_unclaimed := profile.has_section_key("economy", "money") and not bool(profile.get_value("profiles", "legacy_migrated", false))
+		if legacy_is_unclaimed:
+			source_section = "economy"
+			is_legacy_account = true
+	_player_money = maxi(0, int(profile.get_value(source_section, "money", ECONOMY_DEFAULT_MONEY)))
+	_player_bank_balance = maxi(0, int(profile.get_value(source_section, "bank_balance", 0)))
+	_player_level = maxi(1, int(profile.get_value(source_section, "level", 1)))
+	_player_experience = maxi(0, int(profile.get_value(source_section, "experience", 0)))
+	_hotel_room_rented = bool(profile.get_value(source_section, "room_rented", false))
+	for key in ["work_cooldowns", "job_service_cooldowns", "processed_transaction_ids"]:
+		var stored_dictionary: Variant = profile.get_value(source_section, key, {})
+		if stored_dictionary is Dictionary:
+			match key:
+				"work_cooldowns": _work_cooldowns = stored_dictionary.duplicate(true)
+				"job_service_cooldowns": _job_service_cooldowns = stored_dictionary.duplicate(true)
+				"processed_transaction_ids": _processed_transaction_ids = stored_dictionary.duplicate(true)
+	_active_job_id = String(profile.get_value(source_section, "active_job_id", ""))
+	if not JOB_DEFINITIONS.has(_active_job_id):
+		_active_job_id = ""
+	_job_experience = maxi(0, int(profile.get_value(source_section, "job_experience", 0)))
+	_job_rank = maxi(1, int(profile.get_value(source_section, "job_rank", 1)))
+	_job_service_count = maxi(0, int(profile.get_value(source_section, "job_service_count", 0)))
+	_salary_payments_received = maxi(0, int(profile.get_value(source_section, "salary_payments_received", 0)))
+	_transaction_sequence = maxi(0, int(profile.get_value(source_section, "transaction_sequence", 0)))
+	var stored_history: Variant = profile.get_value(source_section, "transaction_history", [])
+	if stored_history is Array:
+		for transaction in stored_history:
+			if transaction is Dictionary:
+				_transaction_history.append(transaction.duplicate(true))
+	var inventory_section := "inventory" if is_legacy_account else section
+	var stored_inventory: Variant = profile.get_value(inventory_section, "items", {})
+	_player_inventory = stored_inventory.duplicate(true) if stored_inventory is Dictionary else {}
+	_refresh_economy_hud()
+	_refresh_bank_panel()
+	_refresh_jobs_ui()
 
 func _save_economy_profile() -> void:
 	var profile := ConfigFile.new()
-	profile.set_value("economy", "money", _player_money)
-	profile.set_value("economy", "level", _player_level)
-	profile.set_value("economy", "experience", _player_experience)
-	profile.set_value("economy", "room_rented", _hotel_room_rented)
-	profile.set_value("economy", "work_cooldowns", _work_cooldowns)
-	profile.set_value("inventory", "items", _player_inventory)
+	profile.load(_profile_save_path)
+	var section := _account_section(_current_account_id)
+	profile.set_value(section, "money", _player_money)
+	profile.set_value(section, "bank_balance", _player_bank_balance)
+	profile.set_value(section, "level", _player_level)
+	profile.set_value(section, "experience", _player_experience)
+	profile.set_value(section, "room_rented", _hotel_room_rented)
+	profile.set_value(section, "work_cooldowns", _work_cooldowns)
+	profile.set_value(section, "active_job_id", _active_job_id)
+	profile.set_value(section, "job_experience", _job_experience)
+	profile.set_value(section, "job_rank", _job_rank)
+	profile.set_value(section, "job_service_count", _job_service_count)
+	profile.set_value(section, "job_service_cooldowns", _job_service_cooldowns)
+	profile.set_value(section, "salary_payments_received", _salary_payments_received)
+	profile.set_value(section, "transaction_history", _transaction_history)
+	profile.set_value(section, "processed_transaction_ids", _processed_transaction_ids)
+	profile.set_value(section, "transaction_sequence", _transaction_sequence)
+	profile.set_value("inventory" if section == "economy" else section, "items", _player_inventory)
+	if section != "economy":
+		profile.set_value("profiles", "legacy_migrated", true)
 	var error := profile.save(_profile_save_path)
 	if error != OK:
 		push_warning("Não foi possível salvar o progresso local: " + error_string(error))
@@ -2984,18 +3688,54 @@ func _refresh_economy_hud() -> void:
 		return
 	var needed := _experience_needed_for_level(_player_level)
 	_economy_money_label.text = _format_currency(_player_money)
+	if _economy_bank_label != null:
+		_economy_bank_label.text = "BANCO %s  •  TOTAL %s" % [_format_currency(_player_bank_balance), _format_currency(_player_money + _player_bank_balance)]
 	_economy_level_label.text = "LEVEL %d" % _player_level
 	_economy_xp_label.text = "EXPERIÊNCIA  %d / %d XP" % [_player_experience, needed]
 	_economy_xp_bar.max_value = needed
 	_economy_xp_bar.value = _player_experience
 
-func _change_player_money(delta: int) -> bool:
-	if _player_money + delta < 0:
+func _next_transaction_id() -> String:
+	_transaction_sequence += 1
+	return "%s:%d:%d" % [_current_account_id, int(Time.get_unix_time_from_system()), _transaction_sequence]
+
+func _commit_economy_transaction(transaction_id: String, transaction_type: String, wallet_delta: int, bank_delta: int, description: String) -> bool:
+	if transaction_id.is_empty():
+		transaction_id = _next_transaction_id()
+	if _processed_transaction_ids.has(transaction_id):
 		return false
-	_player_money += delta
+	if _player_money + wallet_delta < 0 or _player_bank_balance + bank_delta < 0:
+		return false
+	if wallet_delta == 0 and bank_delta == 0:
+		return false
+	_player_money += wallet_delta
+	_player_bank_balance += bank_delta
+	_processed_transaction_ids[transaction_id] = true
+	var transaction := {
+		"id": transaction_id,
+		"time": int(Time.get_unix_time_from_system()),
+		"type": transaction_type,
+		"description": description,
+		"wallet_delta": wallet_delta,
+		"bank_delta": bank_delta,
+		"wallet_after": _player_money,
+		"bank_after": _player_bank_balance
+	}
+	_transaction_history.push_front(transaction)
+	while _transaction_history.size() > MAX_TRANSACTION_HISTORY:
+		_transaction_history.pop_back()
+	while _processed_transaction_ids.size() > MAX_TRANSACTION_HISTORY * 2:
+		var oldest_ids: Array = _processed_transaction_ids.keys()
+		if oldest_ids.is_empty():
+			break
+		_processed_transaction_ids.erase(oldest_ids[0])
 	_refresh_economy_hud()
+	_refresh_bank_panel()
 	_save_economy_profile()
 	return true
+
+func _change_player_money(delta: int) -> bool:
+	return _commit_economy_transaction("", "carteira", delta, 0, "Movimentação da carteira")
 
 func _add_player_experience(amount: int) -> void:
 	if amount <= 0:
@@ -3006,7 +3746,8 @@ func _add_player_experience(amount: int) -> void:
 		_player_experience -= _experience_needed_for_level(_player_level)
 		_player_level += 1
 		levels_gained += 1
-		_player_money += 200
+	if levels_gained > 0:
+		_commit_economy_transaction("", "bonus_level", levels_gained * 200, 0, "Bônus por promoção de nível")
 	_refresh_economy_hud()
 	if levels_gained > 0 and _economy_feedback_label != null:
 		_economy_feedback_label.text = "LEVEL %d  •  bônus de R$ %d" % [_player_level, levels_gained * 200]
