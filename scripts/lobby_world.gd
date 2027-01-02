@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT: Script = preload("res://scripts/lobby_player.gd")
 const JOYSTICK_SCRIPT: Script = preload("res://scripts/virtual_joystick.gd")
 const SWAY_SCRIPT: Script = preload("res://scripts/tree_sway.gd")
+const PLAYER_PROFILE_SCRIPT: Script = preload("res://systems/player_profile.gd")
 const FOLIAGE_SHADER: Shader = preload("res://assets/shaders/foliage_cutout.gdshader")
 const FOUNTAIN_WATER_SHADER: Shader = preload("res://assets/shaders/fountain_water.gdshader")
 
@@ -218,31 +219,116 @@ var _shopping_total_label: Label
 var _shopping_feedback_label: Label
 var _shopping_pay_button: Button
 var _shopping_cart: Dictionary = {}
-var _player_inventory: Dictionary = {}
+var _player_profile: RefCounted = PLAYER_PROFILE_SCRIPT.new()
+var _player_inventory: Dictionary:
+	get:
+		return _player_profile.get("inventory")
+	set(value):
+		_player_profile.set("inventory", value)
 var _selected_store: Node3D
 var _selected_catalog_kind := ""
 var _basket_visual: Node3D
 var _profile_save_path := ECONOMY_PROFILE_PATH
-var _player_money := ECONOMY_DEFAULT_MONEY
-var _player_bank_balance := 0
-var _player_level := 1
-var _player_experience := 0
-var _work_cooldowns: Dictionary = {}
-var _transaction_history: Array[Dictionary] = []
-var _processed_transaction_ids: Dictionary = {}
-var _transaction_sequence := 0
+var _player_money: int:
+	get:
+		return int(_player_profile.get("wallet"))
+	set(value):
+		_player_profile.set("wallet", maxi(0, value))
+var _player_bank_balance: int:
+	get:
+		return int(_player_profile.get("bank_balance"))
+	set(value):
+		_player_profile.set("bank_balance", maxi(0, value))
+var _player_level: int:
+	get:
+		return int(_player_profile.get("level"))
+	set(value):
+		_player_profile.set("level", maxi(1, value))
+var _player_experience: int:
+	get:
+		return int(_player_profile.get("experience"))
+	set(value):
+		_player_profile.set("experience", maxi(0, value))
+var _work_cooldowns: Dictionary:
+	get:
+		return _player_profile.get("work_cooldowns")
+	set(value):
+		_player_profile.set("work_cooldowns", value)
+var _transaction_history: Array:
+	get:
+		return _player_profile.get("transaction_history")
+	set(value):
+		_player_profile.set("transaction_history", value)
+var _processed_transaction_ids: Dictionary:
+	get:
+		return _player_profile.get("processed_transaction_ids")
+	set(value):
+		_player_profile.set("processed_transaction_ids", value)
+var _transaction_sequence: int:
+	get:
+		return int(_player_profile.get("transaction_sequence"))
+	set(value):
+		_player_profile.set("transaction_sequence", maxi(0, value))
 var _current_account_id := "visitante"
-var _active_job_id := ""
-var _job_experience := 0
-var _job_rank := 1
-var _job_service_count := 0
-var _job_service_cooldowns: Dictionary = {}
-var _salary_payments_received := 0
+var _active_job_id: String:
+	get:
+		return String(_player_profile.get("active_job_id"))
+	set(value):
+		_player_profile.set("active_job_id", value)
+var _job_experience: int:
+	get:
+		return int(_player_profile.get("job_experience"))
+	set(value):
+		_player_profile.set("job_experience", maxi(0, value))
+var _job_rank: int:
+	get:
+		return int(_player_profile.get("job_rank"))
+	set(value):
+		_player_profile.set("job_rank", maxi(1, value))
+var _job_service_count: int:
+	get:
+		return int(_player_profile.get("job_service_count"))
+	set(value):
+		_player_profile.set("job_service_count", maxi(0, value))
+var _job_service_cooldowns: Dictionary:
+	get:
+		return _player_profile.get("job_service_cooldowns")
+	set(value):
+		_player_profile.set("job_service_cooldowns", value)
+var _salary_payments_received: int:
+	get:
+		return int(_player_profile.get("salary_payments_received"))
+	set(value):
+		_player_profile.set("salary_payments_received", maxi(0, value))
+var _player_hunger: float:
+	get:
+		return float(_player_profile.get("hunger"))
+	set(value):
+		_player_profile.set("hunger", clampf(value, 0.0, 100.0))
+var _player_thirst: float:
+	get:
+		return float(_player_profile.get("thirst"))
+	set(value):
+		_player_profile.set("thirst", clampf(value, 0.0, 100.0))
+var _player_health: float:
+	get:
+		return float(_player_profile.get("health"))
+	set(value):
+		_player_profile.set("health", clampf(value, 0.0, 100.0))
+var _equipped_clothes: Dictionary:
+	get:
+		return _player_profile.get("equipped_clothes")
+	set(value):
+		_player_profile.set("equipped_clothes", value)
 var _game_started := false
 var _receptionist_area: Area3D
 var _hotel_greeting_player: AudioStreamPlayer3D
 var _hotel_subtitle: Label3D
-var _hotel_room_rented := false
+var _hotel_room_rented: bool:
+	get:
+		return bool(_player_profile.get("room_rented"))
+	set(value):
+		_player_profile.set("room_rented", value)
 var _active_activity := ""
 var _activity_stage := ""
 var _active_park: Node3D
@@ -3556,6 +3642,8 @@ func _start_game_from_selection() -> void:
 	_player.call("set_character_profile", chosen_name, _selected_gender)
 	_current_account_id = chosen_name.to_lower()
 	_load_economy_profile()
+	_player_profile.set("character_name", chosen_name.strip_edges())
+	_player_profile.set("gender", _selected_gender)
 	_save_economy_profile()
 	_player.call("set_interaction_locked", false)
 	_character_selection.visible = false
@@ -3586,22 +3674,7 @@ func _account_section(account_id: String = "") -> String:
 	return "account_" + normalized
 
 func _load_economy_profile() -> void:
-	_player_money = ECONOMY_DEFAULT_MONEY
-	_player_bank_balance = 0
-	_player_level = 1
-	_player_experience = 0
-	_hotel_room_rented = false
-	_work_cooldowns = {}
-	_player_inventory = {}
-	_transaction_history.clear()
-	_processed_transaction_ids = {}
-	_transaction_sequence = 0
-	_active_job_id = ""
-	_job_experience = 0
-	_job_rank = 1
-	_job_service_count = 0
-	_job_service_cooldowns = {}
-	_salary_payments_received = 0
+	_player_profile.call("reset", _current_account_id)
 	var profile := ConfigFile.new()
 	if profile.load(_profile_save_path) != OK:
 		return
@@ -3613,34 +3686,10 @@ func _load_economy_profile() -> void:
 		if legacy_is_unclaimed:
 			source_section = "economy"
 			is_legacy_account = true
-	_player_money = maxi(0, int(profile.get_value(source_section, "money", ECONOMY_DEFAULT_MONEY)))
-	_player_bank_balance = maxi(0, int(profile.get_value(source_section, "bank_balance", 0)))
-	_player_level = maxi(1, int(profile.get_value(source_section, "level", 1)))
-	_player_experience = maxi(0, int(profile.get_value(source_section, "experience", 0)))
-	_hotel_room_rented = bool(profile.get_value(source_section, "room_rented", false))
-	for key in ["work_cooldowns", "job_service_cooldowns", "processed_transaction_ids"]:
-		var stored_dictionary: Variant = profile.get_value(source_section, key, {})
-		if stored_dictionary is Dictionary:
-			match key:
-				"work_cooldowns": _work_cooldowns = stored_dictionary.duplicate(true)
-				"job_service_cooldowns": _job_service_cooldowns = stored_dictionary.duplicate(true)
-				"processed_transaction_ids": _processed_transaction_ids = stored_dictionary.duplicate(true)
-	_active_job_id = String(profile.get_value(source_section, "active_job_id", ""))
+	var inventory_section := "inventory" if is_legacy_account else source_section
+	_player_profile.call("load_from_config", profile, source_section, inventory_section, _current_account_id)
 	if not JOB_DEFINITIONS.has(_active_job_id):
 		_active_job_id = ""
-	_job_experience = maxi(0, int(profile.get_value(source_section, "job_experience", 0)))
-	_job_rank = maxi(1, int(profile.get_value(source_section, "job_rank", 1)))
-	_job_service_count = maxi(0, int(profile.get_value(source_section, "job_service_count", 0)))
-	_salary_payments_received = maxi(0, int(profile.get_value(source_section, "salary_payments_received", 0)))
-	_transaction_sequence = maxi(0, int(profile.get_value(source_section, "transaction_sequence", 0)))
-	var stored_history: Variant = profile.get_value(source_section, "transaction_history", [])
-	if stored_history is Array:
-		for transaction in stored_history:
-			if transaction is Dictionary:
-				_transaction_history.append(transaction.duplicate(true))
-	var inventory_section := "inventory" if is_legacy_account else section
-	var stored_inventory: Variant = profile.get_value(inventory_section, "items", {})
-	_player_inventory = stored_inventory.duplicate(true) if stored_inventory is Dictionary else {}
 	_refresh_economy_hud()
 	_refresh_bank_panel()
 	_refresh_jobs_ui()
@@ -3649,22 +3698,9 @@ func _save_economy_profile() -> void:
 	var profile := ConfigFile.new()
 	profile.load(_profile_save_path)
 	var section := _account_section(_current_account_id)
-	profile.set_value(section, "money", _player_money)
-	profile.set_value(section, "bank_balance", _player_bank_balance)
-	profile.set_value(section, "level", _player_level)
-	profile.set_value(section, "experience", _player_experience)
-	profile.set_value(section, "room_rented", _hotel_room_rented)
-	profile.set_value(section, "work_cooldowns", _work_cooldowns)
-	profile.set_value(section, "active_job_id", _active_job_id)
-	profile.set_value(section, "job_experience", _job_experience)
-	profile.set_value(section, "job_rank", _job_rank)
-	profile.set_value(section, "job_service_count", _job_service_count)
-	profile.set_value(section, "job_service_cooldowns", _job_service_cooldowns)
-	profile.set_value(section, "salary_payments_received", _salary_payments_received)
-	profile.set_value(section, "transaction_history", _transaction_history)
-	profile.set_value(section, "processed_transaction_ids", _processed_transaction_ids)
-	profile.set_value(section, "transaction_sequence", _transaction_sequence)
-	profile.set_value("inventory" if section == "economy" else section, "items", _player_inventory)
+	var inventory_section := "inventory" if section == "economy" else section
+	_player_profile.set("account_id", _current_account_id)
+	_player_profile.call("save_to_config", profile, section, inventory_section)
 	if section != "economy":
 		profile.set_value("profiles", "legacy_migrated", true)
 	var error := profile.save(_profile_save_path)
